@@ -1,0 +1,41 @@
+# Public HTTPS for single-parish VM (Next.js + self-hosted Supabase Kong).
+# Install: copy to /etc/caddy/Caddyfile (or include from main Caddyfile).
+#
+# DNS (GoDaddy, same VM public IP for both):
+#   A   chms     -> <VM_IP>
+#   A   api.chms -> <VM_IP>
+#
+# Kong must listen on 127.0.0.1:8000 only (default Supabase Docker publish).
+# Next.js must listen on 127.0.0.1:3000 (see deploy/chms.service).
+
+{
+	# Optional: use Let's Encrypt staging while testing certs
+	# email you@lutherankijitonyama.org
+}
+
+# Parish web app (Next.js)
+chms.lutherankijitonyama.org {
+	encode gzip zstd
+	reverse_proxy 127.0.0.1:3000 {
+		# Next.js builds redirects from the Host it receives. Without these,
+		# sign-in sends the browser to https://localhost:3000/dashboard.
+		header_up Host {host}
+		header_up X-Forwarded-Host {host}
+		header_up X-Forwarded-Proto {scheme}
+		header_down Location https://localhost:3000 https://chms.lutherankijitonyama.org
+		header_down Location http://localhost:3000 https://chms.lutherankijitonyama.org
+		header_down Location https://127.0.0.1:3000 https://chms.lutherankijitonyama.org
+		header_down Location http://127.0.0.1:3000 https://chms.lutherankijitonyama.org
+	}
+}
+
+# Supabase API gateway (browser + server use NEXT_PUBLIC_SUPABASE_URL)
+api.chms.lutherankijitonyama.org {
+	encode gzip zstd
+	reverse_proxy 127.0.0.1:8000 {
+		# Realtime uses WebSockets; Caddy handles upgrade automatically.
+		header_up Host {host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+	}
+}
