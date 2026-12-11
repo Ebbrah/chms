@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { ActionButton } from "@/components/ui/action-button";
+import { loginPathForParish, readLastParishSlug } from "@/lib/auth/last-parish-slug";
 
 export function SignOutButton() {
   const router = useRouter();
@@ -15,7 +16,7 @@ export function SignOutButton() {
     try {
       const supabase = createClient();
       await supabase.auth.signOut();
-      router.push("/login");
+      router.push(loginPathForParish(readLastParishSlug()));
       router.refresh();
     } finally {
       setLoading(false);

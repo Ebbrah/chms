@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ import type { OrgAuthMode } from "@/lib/platform/org-auth-mode";
 import { orgAllowsEmailAuth, orgAllowsWhatsappAuth } from "@/lib/platform/org-auth-mode";
 import { AuthMethodPicker, type AuthMethod } from "@/components/auth/auth-method-picker";
 import { WhatsappOtpAuth } from "@/components/auth/whatsapp-otp-auth";
+import { WhatsappButton } from "@/components/whatsapp/whatsapp-button";
+import { writeLastParishSlug } from "@/lib/auth/last-parish-slug";
 
 type SignupFormProps = {
   parishSlug?: string;
@@ -42,6 +44,10 @@ export function SignupForm({
     offeringNumber: "" as string | null,
     contactEmail: "" as string | null,
   });
+
+  useEffect(() => {
+    writeLastParishSlug(parishSlug);
+  }, [parishSlug]);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -227,7 +233,7 @@ export function SignupForm({
                 Optional contact email for parish records; sign-in uses WhatsApp.
               </p>
             </div>
-            <Button type="submit">Continue with WhatsApp</Button>
+            <WhatsappButton type="submit">Endelea na WhatsApp</WhatsappButton>
           </form>
         )
       ) : (

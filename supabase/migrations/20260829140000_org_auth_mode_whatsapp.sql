@@ -19,6 +19,9 @@ AS $$
   END
 $$;
 
+-- Return type adds auth_mode; Postgres requires drop before replace (42P13).
+DROP FUNCTION IF EXISTS public.get_parish_public_by_slug (text);
+
 CREATE OR REPLACE FUNCTION public.get_parish_public_by_slug(_slug text)
 RETURNS TABLE (
   id uuid,

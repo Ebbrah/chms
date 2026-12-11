@@ -13,7 +13,21 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-export function ParishJoinPicker({ options }: { options: ParishJoinOptions }) {
+type ParishJoinPickerProps = {
+  options: ParishJoinOptions;
+  /** Defaults to registration at `/join/{slug}`. */
+  buildTargetPath?: (parishSlug: string) => string;
+  continueLabel?: string;
+  /** Shown before parish name when a parish is selected. */
+  selectedActionLabel?: string;
+};
+
+export function ParishJoinPicker({
+  options,
+  buildTargetPath = (slug) => `/join/${slug}`,
+  continueLabel = "Jisajili na Usharika",
+  selectedActionLabel = "Utajisajili kwa",
+}: ParishJoinPickerProps) {
   const router = useRouter();
   const [dioceseId, setDioceseId] = useState("");
   const [districtId, setDistrictId] = useState("");
@@ -48,9 +62,9 @@ export function ParishJoinPicker({ options }: { options: ParishJoinOptions }) {
     setParishSlug("");
   }
 
-  function onRegister() {
+  function onContinue() {
     if (!selectedParish?.slug) return;
-    router.push(`/join/${selectedParish.slug}`);
+    router.push(buildTargetPath(selectedParish.slug));
   }
 
   return (
@@ -113,13 +127,13 @@ export function ParishJoinPicker({ options }: { options: ParishJoinOptions }) {
 
       {selectedParish ? (
         <p className="text-sm text-muted-foreground">
-          Utajisajili kwa:{" "}
+          {selectedActionLabel}:{" "}
           <span className="font-medium text-foreground">{selectedParish.display_name}</span>
         </p>
       ) : null}
 
-      <Button type="button" disabled={!selectedParish} onClick={onRegister}>
-        Jisajili na Usharika
+      <Button type="button" disabled={!selectedParish} onClick={onContinue}>
+        {continueLabel}
       </Button>
     </div>
   );

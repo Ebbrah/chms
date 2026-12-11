@@ -16,6 +16,11 @@ import {
   hasRole,
 } from "@/lib/auth/permissions";
 import { getChurchTimeZone } from "@/lib/offering/church-calendar";
+import { WhatsappIcon } from "@/components/whatsapp/whatsapp-icon";
+import {
+  whatsappNavLinkActiveClassName,
+  whatsappNavLinkClassName,
+} from "@/components/whatsapp/whatsapp-brand";
 
 const links: {
   href: string;
@@ -191,19 +196,32 @@ export function DashboardNav({
     >
       {links
         .filter((l) => l.visible(roles, isSundayInChurchTz))
-        .map((l) => (
-          <Link
-            key={l.href}
-            href={l.href}
-            className={cn(
-              "rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground",
-              horizontal && "shrink-0 whitespace-nowrap",
-              isActivePath(pathname, l.href) && "bg-accent text-accent-foreground",
-            )}
-          >
-            {l.label}
-          </Link>
-        ))}
+        .map((l) => {
+          const isWhatsapp = l.href === "/dashboard/settings/whatsapp";
+          const active = isActivePath(pathname, l.href);
+          return (
+            <Link
+              key={l.href}
+              href={l.href}
+              className={cn(
+                "inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                horizontal && "shrink-0 whitespace-nowrap",
+                isWhatsapp
+                  ? cn(
+                      whatsappNavLinkClassName,
+                      active && whatsappNavLinkActiveClassName,
+                    )
+                  : cn(
+                      "hover:bg-accent hover:text-accent-foreground",
+                      active && "bg-accent text-accent-foreground",
+                    ),
+              )}
+            >
+              {isWhatsapp ? <WhatsappIcon size={16} title="" /> : null}
+              {l.label}
+            </Link>
+          );
+        })}
     </nav>
   );
 }
