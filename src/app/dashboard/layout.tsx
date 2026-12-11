@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { DashboardHeader } from "@/components/layout/dashboard-header";
 import { DashboardNav } from "@/components/layout/dashboard-nav";
 import { RegistrationStatusBanner } from "@/components/members/registration-status-banner";
+import { Pledge2027Banner } from "./pledge-2027-banner";
 import { getMyRoles, getSessionUser } from "@/lib/auth/session";
 import { getCurrentParishBranding } from "@/lib/platform/parish-branding";
 import type { AppRole } from "@/lib/auth/roles";
@@ -59,6 +60,7 @@ export default async function DashboardLayout({
         <DashboardHeader />
         <main className="flex-1 p-4 md:p-6">
           <RegistrationStatusBanner />
+          <Pledge2027Banner />
           {children}
         </main>
       </div>

@@ -20,10 +20,20 @@ import { toDisplayCaps } from "@/lib/format/name";
 import { canPastoral, hasRole } from "@/lib/auth/permissions";
 import { CongregationNotesCard } from "./congregation-notes-card";
 import { loadChairProfileForHousehold, loadEldersForHousehold } from "@/lib/members/household-leaders";
-import { loadMemberYearlyPledgeTotals } from "@/lib/members/pledge-totals";
+import { loadMemberYearlyPledgeTotals, type PledgeBucketTotals } from "@/lib/members/pledge-totals";
 import { sanitizeMemberDetailsForDisplay } from "@/lib/members/sanitize-member-details";
+import {
+  hasSubmittedPledgeYear,
+  isBeforePledgeCampaignYear,
+  PLEDGE_CAMPAIGN_YEAR,
+  PLEDGE_HISTORY_YEAR,
+  readDisplayedCampaignPledges,
+  readDisplayedHistoryPledges,
+} from "@/lib/members/annual-pledges";
+import { resolveMemberPledgeDetails } from "@/lib/actions/annual-pledges";
 import { RegistrationProcessingNotice } from "@/components/members/registration-processing-notice";
 import { DashboardAvatarUploader } from "./dashboard-avatar-uploader";
+import { Pledge2027Dialog } from "./pledge-2027-dialog";
 
 export default async function DashboardHomePage({
   searchParams,
@@ -95,15 +105,23 @@ export default async function DashboardHomePage({
     );
   }
 
-  const currentYear = new Date().getFullYear();
   const householdId = member?.household_id ?? null;
+  const pledgeDetails = member?.id
+    ? await resolveMemberPledgeDetails(String(member.id), member.member_details)
+    : {};
+  const historyPledges = readDisplayedHistoryPledges(pledgeDetails);
+  const campaignPledges = readDisplayedCampaignPledges(pledgeDetails);
+  const campaignSubmitted = hasSubmittedPledgeYear(pledgeDetails, PLEDGE_CAMPAIGN_YEAR);
+  // 2026 stays until 1 Jan 2027 (parish calendar); after that only 2027 remains.
+  const showHistoryPledges = isBeforePledgeCampaignYear();
 
   const [
     householdResult,
     roleUsersResult,
     elders,
     chair,
-    pledgeTotals,
+    historyPledgeTotals,
+    campaignPledgeTotals,
     notesRowsResult,
     otherPledgeRowsResult,
   ] = await Promise.all([
@@ -124,8 +142,11 @@ export default async function DashboardHomePage({
       : Promise.resolve({ data: [] as { role: string; user_id: string }[] }),
     loadEldersForHousehold(supabase, householdId),
     loadChairProfileForHousehold(supabase, householdId),
+    showHistoryPledges && member?.id
+      ? loadMemberYearlyPledgeTotals(supabase, member.id, PLEDGE_HISTORY_YEAR)
+      : Promise.resolve({ ahadi: 0, jengo: 0, dayosisi: 0 }),
     member?.id
-      ? loadMemberYearlyPledgeTotals(supabase, member.id, currentYear)
+      ? loadMemberYearlyPledgeTotals(supabase, member.id, PLEDGE_CAMPAIGN_YEAR)
       : Promise.resolve({ ahadi: 0, jengo: 0, dayosisi: 0 }),
     supabase
       .from("congregation_notes")
@@ -179,7 +200,6 @@ export default async function DashboardHomePage({
     scope_label: n.household_id ? "Taarifa ya Jumuiya" : "Taarifa ya Kanisa",
   }));
 
-  const given = pledgeTotals;
   const otherPledgeRows = otherPledgeRowsResult.data;
 
   function pledgeAmount(v: string | undefined): number {
@@ -286,47 +306,34 @@ export default async function DashboardHomePage({
           canModerateNotes={hasRole(roles, "admin") || canPastoral(roles)}
         />
       </div>
+      {showHistoryPledges ? (
+        <AnnualPledgeCard
+          year={PLEDGE_HISTORY_YEAR}
+          pledged={historyPledges}
+          given={historyPledgeTotals}
+          pledgeAmount={pledgeAmount}
+          pledgeDisplay={pledgeDisplay}
+        />
+      ) : null}
       <Card>
-        <CardHeader>
-          <CardTitle>Annual pledges ({currentYear})</CardTitle>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <CardTitle>Annual pledges ({PLEDGE_CAMPAIGN_YEAR})</CardTitle>
+          {member?.id ? (
+            <Pledge2027Dialog
+              memberId={String(member.id)}
+              initial={campaignPledges}
+              submitted={campaignSubmitted}
+            />
+          ) : null}
         </CardHeader>
         <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Type</TableHead>
-                <TableHead className="text-right">Pledged</TableHead>
-                <TableHead className="text-right">Given</TableHead>
-                <TableHead className="text-right">Balance</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow>
-                <TableCell>Ahadi</TableCell>
-                <TableCell className="text-right">{pledgeDisplay(details?.pledge_1)}</TableCell>
-                <TableCell className="text-right">{formatAmountTZS(given.ahadi)}</TableCell>
-                <TableCell className="text-right">
-                  {formatAmountTZS(pledgeAmount(details?.pledge_1) - given.ahadi)}
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell>Jengo</TableCell>
-                <TableCell className="text-right">{pledgeDisplay(details?.pledge_2)}</TableCell>
-                <TableCell className="text-right">{formatAmountTZS(given.jengo)}</TableCell>
-                <TableCell className="text-right">
-                  {formatAmountTZS(pledgeAmount(details?.pledge_2) - given.jengo)}
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell>Dayosisi</TableCell>
-                <TableCell className="text-right">{pledgeDisplay(details?.pledge_3)}</TableCell>
-                <TableCell className="text-right">{formatAmountTZS(given.dayosisi)}</TableCell>
-                <TableCell className="text-right">
-                  {formatAmountTZS(pledgeAmount(details?.pledge_3) - given.dayosisi)}
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
+          <AnnualPledgeTable
+            pledged={campaignPledges}
+            given={campaignPledgeTotals}
+            pledgeAmount={pledgeAmount}
+            pledgeDisplay={pledgeDisplay}
+            dayosisiLabel="Maendeleo ya Dayosisi"
+          />
         </CardContent>
       </Card>
       <Card>
@@ -368,5 +375,80 @@ export default async function DashboardHomePage({
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function AnnualPledgeCard({
+  year,
+  pledged,
+  given,
+  pledgeAmount,
+  pledgeDisplay,
+}: {
+  year: number;
+  pledged: { ahadi: string; jengo: string; dayosisi: string };
+  given: PledgeBucketTotals;
+  pledgeAmount: (value: string | undefined) => number;
+  pledgeDisplay: (value: string | undefined) => string;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Annual pledges ({year})</CardTitle>
+      </CardHeader>
+      <CardContent className="p-0">
+        <AnnualPledgeTable
+          pledged={pledged}
+          given={given}
+          pledgeAmount={pledgeAmount}
+          pledgeDisplay={pledgeDisplay}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function AnnualPledgeTable({
+  pledged,
+  given,
+  pledgeAmount,
+  pledgeDisplay,
+  dayosisiLabel = "Dayosisi",
+}: {
+  pledged: { ahadi: string; jengo: string; dayosisi: string };
+  given: PledgeBucketTotals;
+  pledgeAmount: (value: string | undefined) => number;
+  pledgeDisplay: (value: string | undefined) => string;
+  dayosisiLabel?: string;
+}) {
+  const rows = [
+    { label: "Ahadi", amount: pledged.ahadi, given: given.ahadi },
+    { label: "Jengo", amount: pledged.jengo, given: given.jengo },
+    { label: dayosisiLabel, amount: pledged.dayosisi, given: given.dayosisi },
+  ];
+
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Type</TableHead>
+          <TableHead className="text-right">Pledged</TableHead>
+          <TableHead className="text-right">Given</TableHead>
+          <TableHead className="text-right">Balance</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row) => (
+          <TableRow key={row.label}>
+            <TableCell>{row.label}</TableCell>
+            <TableCell className="text-right">{pledgeDisplay(row.amount)}</TableCell>
+            <TableCell className="text-right">{formatAmountTZS(row.given)}</TableCell>
+            <TableCell className="text-right">
+              {formatAmountTZS(pledgeAmount(row.amount) - row.given)}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
