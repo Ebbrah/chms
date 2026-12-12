@@ -17,6 +17,8 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 
+export const PLEDGE_2027_SUBMITTED_EVENT = "pledge-2027-submitted";
+
 export function Pledge2027Dialog({
   memberId,
   initial,
@@ -49,6 +51,7 @@ export function Pledge2027Dialog({
         return;
       }
       setOpen(false);
+      window.dispatchEvent(new Event(PLEDGE_2027_SUBMITTED_EVENT));
       router.refresh();
     });
   }
