@@ -14,7 +14,15 @@ export function writeLastParishSlug(slug: string | undefined | null): void {
   localStorage.setItem(STORAGE_KEY, normalized);
 }
 
+/** Parish slug safe to put on the login query string. */
+export function safeParishSlug(slug: string | null | undefined): string | null {
+  const s = slug?.trim().toLowerCase() ?? "";
+  if (!s || s.length > 64) return null;
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s)) return null;
+  return s;
+}
+
 export function loginPathForParish(slug: string | null | undefined): string {
-  const s = slug?.trim().toLowerCase();
+  const s = safeParishSlug(slug);
   return s ? `/login?parish=${encodeURIComponent(s)}` : "/login";
 }
