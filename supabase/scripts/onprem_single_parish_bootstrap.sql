@@ -4,8 +4,8 @@
 -- 1) Set parish identity (edit values for KLCERP before running)
 UPDATE public.organizations
 SET
-  name = 'Kanisa la KLC',
-  display_name = 'Kanisa la KLC',
+  name = 'Kijitonyama LC',
+  display_name = 'Kijitonyama LC',
   slug = 'klc',
   timezone = 'Africa/Dar_es_Salaam',
   -- Same verified sign-in as Ebenezer: WhatsApp OTP, not email/password.
@@ -15,8 +15,8 @@ WHERE id = '00000000-0000-4000-8000-000000000001';
 
 UPDATE public.org_certificate_settings
 SET
-  church_name = 'Kanisa la KLC',
-  diocese_name = 'Dayosisi ya Dodoma',
+  church_name = 'Usharika wa Kijitonyama',
+  diocese_name = 'Dayosisi ya Mashariki na Pwani',
   postal_box = COALESCE(postal_box, 'P.O.Box')
 WHERE org_id = '00000000-0000-4000-8000-000000000001';
 

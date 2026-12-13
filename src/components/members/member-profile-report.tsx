@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/table";
 import { loadMemberProfileReportData, type MemberProfileReportData } from "@/lib/members/profile-report-data";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { isSingleParishDeployment } from "@/lib/deployment";
 
 type Details = Record<string, unknown>;
 
@@ -169,8 +170,17 @@ export async function MemberProfileReport({
         </div>
 
         <div className="text-center leading-relaxed">
-          <p>K.K.K.T Dayosisi ya Dodoma</p>
-          <p className="text-lg font-bold uppercase">USHARIKA WA EBENEZER ILAZO</p>
+          {isSingleParishDeployment() ? (
+            <>
+              <p>KKKT Dayosisi ya Mashariki na Pwani</p>
+              <p className="text-lg font-bold uppercase">USHARIKA WA KIJITONYAMA</p>
+            </>
+          ) : (
+            <>
+              <p>K.K.K.T Dayosisi ya Dodoma</p>
+              <p className="text-lg font-bold uppercase">USHARIKA WA EBENEZER ILAZO</p>
+            </>
+          )}
           <p className="mt-8 italic">Fomu ya Msharika Mwaka {currentYear}</p>
         </div>
 

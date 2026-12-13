@@ -10,6 +10,7 @@ import {
   getSingleParishJoinSlug,
   isSingleParishDeployment,
 } from "@/lib/deployment";
+import { resolveParishDisplayName } from "@/lib/platform/parish-branding";
 
 export default async function LoginPage({
   searchParams,
@@ -39,7 +40,7 @@ export default async function LoginPage({
         auth_mode?: OrgAuthMode;
         logo_url?: string | null;
       };
-      parishName = row.display_name ?? parishSlug;
+      parishName = resolveParishDisplayName(row.display_name, parishSlug);
       authMode = row.auth_mode ?? readOrgAuthMode(null);
       parishLogoUrl = row.logo_url ?? null;
     }

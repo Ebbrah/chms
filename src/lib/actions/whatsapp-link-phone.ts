@@ -14,6 +14,7 @@ import { establishSessionForUserId } from "@/lib/actions/whatsapp-auth-session";
 import { resolveOfferingLinkTarget } from "@/lib/auth/offering-link-target";
 import { syntheticEmailForPhone } from "@/lib/auth/synthetic-auth-email";
 import { offeringNumberLookupVariants } from "@/lib/offering/offering-number-variants";
+import { resolveParishDisplayName } from "@/lib/platform/parish-branding";
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -43,7 +44,7 @@ async function loadParishBySlug(slug: string) {
   };
   return {
     orgId: row.id,
-    parishName: row.display_name ?? slug,
+    parishName: resolveParishDisplayName(row.display_name, slug),
     authMode: row.auth_mode ?? readOrgAuthMode(null),
   } as const;
 }

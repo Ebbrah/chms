@@ -1,6 +1,22 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { getMyOrgId } from "@/lib/auth/session";
+import { isSingleParishDeployment } from "@/lib/deployment";
+
+/** On-prem KLCERP originally shipped as "Kanisa la KLC". */
+const LEGACY_SINGLE_PARISH_NAME = "Kanisa la KLC";
+const SINGLE_PARISH_DISPLAY_NAME = "Kijitonyama LC";
+
+/** Canonical parish label for UI (welcome, login, nav). */
+export function resolveParishDisplayName(
+  name: string | null | undefined,
+  fallback = "Ebenezer",
+): string {
+  const raw = String(name ?? "").trim();
+  if (raw === LEGACY_SINGLE_PARISH_NAME) return SINGLE_PARISH_DISPLAY_NAME;
+  if (!raw && isSingleParishDeployment()) return SINGLE_PARISH_DISPLAY_NAME;
+  return raw || fallback;
+}
 
 export type ParishBranding = {
   displayName: string;
@@ -33,7 +49,7 @@ export const getCurrentParishBranding = cache(async (): Promise<ParishBranding |
 
     if (!error && org) {
       return {
-        displayName: String(org.display_name ?? org.name ?? "Ebenezer"),
+        displayName: resolveParishDisplayName(org.display_name ?? org.name),
         logoUrl: org.logo_url ?? null,
         slug: org.slug ?? null,
       };
@@ -48,7 +64,7 @@ export const getCurrentParishBranding = cache(async (): Promise<ParishBranding |
         .maybeSingle();
       if (!basic) return null;
       return {
-        displayName: String(basic.name ?? "Ebenezer"),
+        displayName: resolveParishDisplayName(basic.name),
         logoUrl: null,
         slug: null,
       };
