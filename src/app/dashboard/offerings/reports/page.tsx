@@ -17,15 +17,8 @@ import {
 } from "@/components/ui/table";
 import { formatAmountTZS } from "@/lib/format/amount";
 import { offeringBatchSlotLabel } from "@/lib/offering/weekly";
+import { classifyEnvelopePledge, envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 import { OfferingReportToolbar } from "./offering-report-toolbar";
-
-function normType(name: string | undefined) {
-  const n = String(name ?? "").toLowerCase();
-  if (n.includes("ahadi")) return "ahadi";
-  if (n.includes("jengo")) return "jengo";
-  if (n.includes("maendeleo")) return "maendeleo";
-  return "other";
-}
 
 function pledgeText(details: Record<string, unknown> | null, key: string) {
   if (!details) return "—";
@@ -66,6 +59,7 @@ export default async function OfferingReportsPage({
   const pageSize = 50;
 
   const supabase = await createClient();
+  const pledgeLabels = envelopePledgeLabels();
 
   const { data: attendanceBatches } = showAttendanceSummary
     ? await supabase
@@ -139,11 +133,11 @@ export default async function OfferingReportsPage({
     const bucket = sums.get(mid)!;
     const otRaw = o.offering_types as { name?: string } | { name?: string }[] | null;
     const nm = Array.isArray(otRaw) ? otRaw[0]?.name : otRaw?.name;
-    const t = normType(nm);
+    const t = classifyEnvelopePledge(nm);
     const amt = Number(o.amount);
     if (t === "ahadi") bucket.ahadi += amt;
-    else if (t === "jengo") bucket.jengo += amt;
-    else if (t === "maendeleo") bucket.maendeleo += amt;
+    else if (t === "building") bucket.jengo += amt;
+    else if (t === "fund") bucket.maendeleo += amt;
     else bucket.other += amt;
   }
 
@@ -251,10 +245,10 @@ export default async function OfferingReportsPage({
               <TableHead>Offering #</TableHead>
               <TableHead className="text-right">Ahadi (pledged)</TableHead>
               <TableHead className="text-right">Ahadi (given)</TableHead>
-              <TableHead className="text-right">Jengo (pledged)</TableHead>
-              <TableHead className="text-right">Jengo (given)</TableHead>
-              <TableHead className="text-right">Dayosisi (pledged)</TableHead>
-              <TableHead className="text-right">Dayosisi (given)</TableHead>
+              <TableHead className="text-right">{pledgeLabels.building} (pledged)</TableHead>
+              <TableHead className="text-right">{pledgeLabels.building} (given)</TableHead>
+              <TableHead className="text-right">{pledgeLabels.fundShort} (pledged)</TableHead>
+              <TableHead className="text-right">{pledgeLabels.fundShort} (given)</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

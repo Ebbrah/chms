@@ -17,6 +17,7 @@ import {
   WEEKLY_OFFERING_ROW_LIMIT,
 } from "@/lib/offering/weekly";
 import { parseAmountInput } from "@/lib/format/currency-input";
+import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 import { ActionButton } from "@/components/ui/action-button";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
@@ -78,6 +79,7 @@ function emptyRows(): RowState[] {
 
 export function WeeklyOfferingGrid({ defaultWeekOf }: { defaultWeekOf?: string }) {
   const router = useRouter();
+  const pledgeLabels = envelopePledgeLabels();
   const [weekOf, setWeekOf] = useState(() => defaultWeekOf ?? formatDateISO(new Date()));
   const [rows, setRows] = useState<RowState[]>(emptyRows);
   const [msg, setMsg] = useState<string | null>(null);
@@ -231,8 +233,8 @@ export function WeeklyOfferingGrid({ defaultWeekOf }: { defaultWeekOf?: string }
       "msharika",
     ];
     const AHADI_KEYS = ["ahadi"];
-    const JENGO_KEYS = ["jengo"];
-    const DAYOSISI_KEYS = ["dayosisi", "maendeleo", "maendeleo ya dayosisi"];
+    const JENGO_KEYS = ["jengo", "uwakili"];
+    const DAYOSISI_KEYS = ["dayosisi", "maendeleo", "maendeleo ya dayosisi", "mfuko wa elimu", "mfuko"];
 
     function rowHeaders(rowNumber: number): string[] {
       const row = sheet.getRow(rowNumber);
@@ -444,9 +446,9 @@ export function WeeklyOfferingGrid({ defaultWeekOf }: { defaultWeekOf?: string }
             <TableRow>
               <TableHead className="w-10">#</TableHead>
               <TableHead>Offering No.</TableHead>
-              <TableHead>Ahadi (TZS)</TableHead>
-              <TableHead>Jengo (TZS)</TableHead>
-              <TableHead>Dayosisi (TZS)</TableHead>
+              <TableHead>{pledgeLabels.ahadi} (TZS)</TableHead>
+              <TableHead>{pledgeLabels.building} (TZS)</TableHead>
+              <TableHead>{pledgeLabels.fundShort} (TZS)</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

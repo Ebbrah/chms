@@ -25,6 +25,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PLEDGE_CAMPAIGN_YEAR } from "@/lib/members/annual-pledges";
+import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 
 type Member = Record<string, unknown> & { id?: string; offering_number?: string | null };
 type Household = { id: string; name?: string | null };
@@ -89,6 +91,7 @@ export function MemberEditForm({
   mode?: FormMode;
 }) {
   const router = useRouter();
+  const pledgeLabels = envelopePledgeLabels();
   const [msg, setMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const isSelfMode = mode === "self";
@@ -738,29 +741,44 @@ export function MemberEditForm({
             </div>
           ) : null}
           <div className="grid gap-2">
-            <Label htmlFor="pledge_1">Ahadi 1</Label>
+            <Label htmlFor="pledge_1">
+              {isOnboardingMode
+                ? `${pledgeLabels.ahadi} (${PLEDGE_CAMPAIGN_YEAR})`
+                : pledgeLabels.ahadi}
+            </Label>
             <Input
               id="pledge_1"
               name="pledge_1"
-              defaultValue={String(details.pledge_1 ?? "")}
+              inputMode="decimal"
+              defaultValue={isOnboardingMode ? "" : String(details.pledge_1 ?? "")}
               readOnly={!pledgesEditable}
             />
           </div>
           <div className="grid gap-2">
-            <Label htmlFor="pledge_2">Ujenzi/Maendeleo ya Usharika</Label>
+            <Label htmlFor="pledge_2">
+              {isOnboardingMode
+                ? `${pledgeLabels.buildingForm} (${PLEDGE_CAMPAIGN_YEAR})`
+                : pledgeLabels.buildingForm}
+            </Label>
             <Input
               id="pledge_2"
               name="pledge_2"
-              defaultValue={String(details.pledge_2 ?? "")}
+              inputMode="decimal"
+              defaultValue={isOnboardingMode ? "" : String(details.pledge_2 ?? "")}
               readOnly={!pledgesEditable}
             />
           </div>
           <div className="grid gap-2 sm:col-span-2">
-            <Label htmlFor="pledge_3">Maendeleo ya Dayosisi</Label>
+            <Label htmlFor="pledge_3">
+              {isOnboardingMode
+                ? `${pledgeLabels.fundFull} (${PLEDGE_CAMPAIGN_YEAR})`
+                : pledgeLabels.fundFull}
+            </Label>
             <Input
               id="pledge_3"
               name="pledge_3"
-              defaultValue={String(details.pledge_3 ?? "")}
+              inputMode="decimal"
+              defaultValue={isOnboardingMode ? "" : String(details.pledge_3 ?? "")}
               readOnly={!pledgesEditable}
             />
             {!pledgesEditable ? (
@@ -771,7 +789,9 @@ export function MemberEditForm({
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                Enter your annual pledges for this year. These will appear on your dashboard after approval.
+                Enter your pledges for {PLEDGE_CAMPAIGN_YEAR}. At least one amount is required.
+                These amounts are saved as {PLEDGE_CAMPAIGN_YEAR} pledges, not{" "}
+                {PLEDGE_CAMPAIGN_YEAR - 1}.
               </p>
             )}
           </div>

@@ -34,6 +34,7 @@ import { resolveMemberPledgeDetails } from "@/lib/actions/annual-pledges";
 import { RegistrationProcessingNotice } from "@/components/members/registration-processing-notice";
 import { DashboardAvatarUploader } from "./dashboard-avatar-uploader";
 import { Pledge2027Dialog } from "./pledge-2027-dialog";
+import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 
 export default async function DashboardHomePage({
   searchParams,
@@ -332,7 +333,6 @@ export default async function DashboardHomePage({
             given={campaignPledgeTotals}
             pledgeAmount={pledgeAmount}
             pledgeDisplay={pledgeDisplay}
-            dayosisiLabel="Maendeleo ya Dayosisi"
           />
         </CardContent>
       </Card>
@@ -413,18 +413,17 @@ function AnnualPledgeTable({
   given,
   pledgeAmount,
   pledgeDisplay,
-  dayosisiLabel = "Dayosisi",
 }: {
   pledged: { ahadi: string; jengo: string; dayosisi: string };
   given: PledgeBucketTotals;
   pledgeAmount: (value: string | undefined) => number;
   pledgeDisplay: (value: string | undefined) => string;
-  dayosisiLabel?: string;
 }) {
+  const labels = envelopePledgeLabels();
   const rows = [
-    { label: "Ahadi", amount: pledged.ahadi, given: given.ahadi },
-    { label: "Jengo", amount: pledged.jengo, given: given.jengo },
-    { label: dayosisiLabel, amount: pledged.dayosisi, given: given.dayosisi },
+    { label: labels.ahadi, amount: pledged.ahadi, given: given.ahadi },
+    { label: labels.building, amount: pledged.jengo, given: given.jengo },
+    { label: labels.fundFull, amount: pledged.dayosisi, given: given.dayosisi },
   ];
 
   return (

@@ -11,6 +11,7 @@ import {
   canManageMembers,
   canManageRoles,
   canViewJumuiyaReports,
+  canViewCampaignPledgesNav,
   canViewOfferingReportsNav,
   canManageTravelCertificates,
   hasRole,
@@ -37,6 +38,11 @@ const links: {
     href: "/dashboard/members/pending-registrations",
     label: "Pending registrations",
     visible: (r) => canFinance(r),
+  },
+  {
+    href: "/dashboard/members/pledges-2027",
+    label: "2027 pledges",
+    visible: (r) => canViewCampaignPledgesNav(r),
   },
   {
     href: "/dashboard/offerings",

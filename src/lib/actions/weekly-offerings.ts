@@ -16,12 +16,17 @@ import {
   OFFERING_BATCH_SLOT_MIDWEEK,
   OFFERING_BATCH_SLOT_SECOND_SERVICE,
   WEEKLY_OFFERING_ROW_LIMIT,
-  WEEKLY_OFFERING_TYPE_NAMES,
   type WeeklyOfferingRowInput,
   formatDateISO,
   getWeekRangeContainingDate,
   receivedAtFromUserPickedDate,
 } from "@/lib/offering/weekly";
+import {
+  envelopePledgeLabels,
+  envelopePledgeTypeLookupNames,
+  envelopePledgeTypeNames,
+  isStoredEnvelopePledgeTypeName,
+} from "@/lib/offering/envelope-pledges";
 
 async function orgContext() {
   const supabase = await createClient();
@@ -42,15 +47,22 @@ async function ensureOfferingTypes(
   orgId: string,
 ): Promise<Map<string, string>> {
   const map = new Map<string, string>();
-  for (const name of WEEKLY_OFFERING_TYPE_NAMES) {
-    const { data: existing } = await supabase
-      .from("offering_types")
-      .select("id,name")
-      .eq("org_id", orgId)
-      .eq("name", name)
-      .maybeSingle();
-    if (existing?.id) {
-      map.set(name, existing.id);
+  for (const name of envelopePledgeTypeNames()) {
+    let foundId: string | null = null;
+    for (const alias of envelopePledgeTypeLookupNames(name)) {
+      const { data: existing } = await supabase
+        .from("offering_types")
+        .select("id,name")
+        .eq("org_id", orgId)
+        .eq("name", alias)
+        .maybeSingle();
+      if (existing?.id) {
+        foundId = existing.id;
+        break;
+      }
+    }
+    if (foundId) {
+      map.set(name, foundId);
       continue;
     }
     const { data: created, error } = await supabase
@@ -623,6 +635,7 @@ export async function saveWeeklyOfferingBatch(
   const errors: string[] = [];
   let insertedLines = 0;
   const touchedMembers = new Set<string>();
+  const [ahadiName, buildingName, fundName] = envelopePledgeTypeNames();
 
   for (const raw of rows.slice(0, WEEKLY_OFFERING_ROW_LIMIT)) {
     const num = String(raw.offering_number ?? "").trim();
@@ -645,9 +658,9 @@ export async function saveWeeklyOfferingBatch(
     }
 
     const triple: { name: string; amount: number }[] = [
-      { name: "Ahadi", amount: ahadi },
-      { name: "Jengo", amount: jengo },
-      { name: "Maendeleo ya Dayosisi", amount: maendeleo },
+      { name: ahadiName, amount: ahadi },
+      { name: buildingName, amount: jengo },
+      { name: fundName, amount: maendeleo },
     ];
 
     for (const { name, amount } of triple) {
@@ -766,8 +779,11 @@ export async function saveWeeklyCollectiveOffering(
     .eq("id", offeringTypeId)
     .single();
   if (typeErr || !typeRow) return { error: "Offering type not found" };
-  if (WEEKLY_OFFERING_TYPE_NAMES.includes(typeRow.name as (typeof WEEKLY_OFFERING_TYPE_NAMES)[number])) {
-    return { error: "Use the pledged offerings table for Ahadi, Jengo, and Dayosisi" };
+  if (isStoredEnvelopePledgeTypeName(typeRow.name)) {
+    const labels = envelopePledgeLabels();
+    return {
+      error: `Use the pledged offerings table for ${labels.ahadi}, ${labels.building}, and ${labels.fundFull}`,
+    };
   }
 
   const batch = await getOrCreateEditableWeekBatch({

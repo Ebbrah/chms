@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 
 export const PLEDGE_2027_SUBMITTED_EVENT = "pledge-2027-submitted";
 
@@ -29,6 +30,7 @@ export function Pledge2027Dialog({
   submitted: boolean;
 }) {
   const router = useRouter();
+  const pledgeLabels = envelopePledgeLabels();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -75,7 +77,7 @@ export function Pledge2027Dialog({
           </DialogHeader>
           <div className="grid gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="pledge-2027-ahadi">Ahadi</Label>
+              <Label htmlFor="pledge-2027-ahadi">{pledgeLabels.ahadi}</Label>
               <CurrencyInput
                 id="pledge-2027-ahadi"
                 name="ahadi"
@@ -84,7 +86,7 @@ export function Pledge2027Dialog({
               />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="pledge-2027-jengo">Jengo</Label>
+              <Label htmlFor="pledge-2027-jengo">{pledgeLabels.building}</Label>
               <CurrencyInput
                 id="pledge-2027-jengo"
                 name="jengo"
@@ -93,7 +95,7 @@ export function Pledge2027Dialog({
               />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="pledge-2027-dayosisi">Maendeleo ya Dayosisi</Label>
+              <Label htmlFor="pledge-2027-dayosisi">{pledgeLabels.fundFull}</Label>
               <CurrencyInput
                 id="pledge-2027-dayosisi"
                 name="dayosisi"

@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { canFinance } from "@/lib/auth/permissions";
 import { getMyRoles } from "@/lib/auth/session";
+import {
+  PLEDGE_CAMPAIGN_YEAR,
+  asMemberDetails,
+  hasSubmittedPledgeYear,
+} from "@/lib/members/annual-pledges";
 
 export type MemberSeedInput = {
   offering_number: string;
@@ -187,16 +192,30 @@ export async function applySeedToUserMember(userId: string) {
   }
 
   const seedDisplayName = cleanText(seed.full_name);
+  // Seeds created from new registrations store 2027 amounts in these columns.
+  // Keep them out of pledge_1/2/3, which still display as the 2026 pledge.
+  const seedIs2027Pledge = hasSubmittedPledgeYear(asMemberDetails(seed.raw), PLEDGE_CAMPAIGN_YEAR);
   const mergedDetails = {
     ...(seed.raw ?? {}),
     ...oldDetails,
     // Prefer seed list spelling (complete name) over signup typos / single names.
     full_name: seedDisplayName || String(oldDetails.full_name ?? "").trim() || normalizeName(profile?.full_name),
     gender: oldDetails.gender ?? seed.gender ?? "",
-    // Load button should actively refresh pledge values from imported seed.
-    pledge_1: seed.pledge_ahadi != null ? String(seed.pledge_ahadi) : "",
-    pledge_2: seed.pledge_jengo != null ? String(seed.pledge_jengo) : "",
-    pledge_3: seed.pledge_dayosisi != null ? String(seed.pledge_dayosisi) : "",
+    pledge_1: seedIs2027Pledge
+      ? String(oldDetails.pledge_1 ?? "")
+      : seed.pledge_ahadi != null
+        ? String(seed.pledge_ahadi)
+        : "",
+    pledge_2: seedIs2027Pledge
+      ? String(oldDetails.pledge_2 ?? "")
+      : seed.pledge_jengo != null
+        ? String(seed.pledge_jengo)
+        : "",
+    pledge_3: seedIs2027Pledge
+      ? String(oldDetails.pledge_3 ?? "")
+      : seed.pledge_dayosisi != null
+        ? String(seed.pledge_dayosisi)
+        : "",
   };
 
   const { error } = await supabase

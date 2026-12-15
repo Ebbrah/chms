@@ -65,6 +65,14 @@ export function canViewOfferingReportsNav(roles: AppRole[]) {
   return canFinance(roles) || hasRole(roles, "committee_head");
 }
 
+/**
+ * 2027 pledge list: admin and treasurer always; committee heads see the link,
+ * and the page allows only the Planning committee head.
+ */
+export function canViewCampaignPledgesNav(roles: AppRole[]) {
+  return canFinance(roles) || hasRole(roles, "committee_head");
+}
+
 export function canApproveOfferingBatch(roles: AppRole[]) {
   return hasRole(roles, "treasurer") || isAdmin(roles);
 }

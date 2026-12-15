@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { formatAmountTZS } from "@/lib/format/amount";
+import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 import {
   Table,
   TableBody,
@@ -50,6 +51,7 @@ export function MembersWithCardsTable({
   membersWithCards: MemberRow[];
   householdNameById: Record<string, string>;
 }) {
+  const pledgeLabels = envelopePledgeLabels();
   const [q, setQ] = useState("");
 
   const filtered = useMemo(() => {
@@ -92,9 +94,9 @@ export function MembersWithCardsTable({
               <TableHead>Name</TableHead>
               <TableHead>Phone Number</TableHead>
               <TableHead>Jumuiya</TableHead>
-              <TableHead>Ahadi</TableHead>
-              <TableHead>Jengo</TableHead>
-              <TableHead>Maendeleo ya Dayosisi</TableHead>
+              <TableHead>{pledgeLabels.ahadi}</TableHead>
+              <TableHead>{pledgeLabels.building}</TableHead>
+              <TableHead>{pledgeLabels.fundFull}</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>

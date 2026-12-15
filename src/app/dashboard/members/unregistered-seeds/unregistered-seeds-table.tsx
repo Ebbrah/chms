@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { formatAmountTZS } from "@/lib/format/amount";
+import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 import {
   Table,
   TableBody,
@@ -35,6 +36,7 @@ export function UnregisteredSeedsTable({
   unmatchedRows: UnregisteredSeedRow[];
   allRows: UnregisteredSeedRow[];
 }) {
+  const pledgeLabels = envelopePledgeLabels();
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const activeRows = showAll ? allRows : unmatchedRows;
@@ -86,9 +88,9 @@ export function UnregisteredSeedsTable({
               <TableHead>Full name</TableHead>
               <TableHead>Gender</TableHead>
               <TableHead>Phone</TableHead>
-              <TableHead>Ahadi</TableHead>
-              <TableHead>Jengo</TableHead>
-              <TableHead>Dayosisi</TableHead>
+              <TableHead>{pledgeLabels.ahadi}</TableHead>
+              <TableHead>{pledgeLabels.building}</TableHead>
+              <TableHead>{pledgeLabels.fundShort}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

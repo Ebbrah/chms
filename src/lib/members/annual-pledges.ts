@@ -69,6 +69,18 @@ export function hasSubmittedPledgeYear(details: Record<string, unknown>, year: n
   return Boolean(storedYear(details, year)?.submitted_at);
 }
 
+/** Submitted 2027 campaign row, including amounts shown after the year starts. */
+export function readCampaignPledgeSubmission(
+  details: Record<string, unknown>,
+): { amounts: PledgeAmounts; submittedAt: string } | null {
+  const row = storedYear(details, PLEDGE_CAMPAIGN_YEAR);
+  if (!row?.submitted_at) return null;
+  return {
+    amounts: readDisplayedCampaignPledges(details),
+    submittedAt: String(row.submitted_at),
+  };
+}
+
 /** 2026 row: live profile pledges until 1 Jan 2027, then the snapshot taken at promotion. */
 export function readDisplayedHistoryPledges(details: Record<string, unknown>): PledgeAmounts {
   const applied = Boolean(storedYear(details, PLEDGE_CAMPAIGN_YEAR)?.applied_at);

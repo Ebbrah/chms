@@ -12,6 +12,10 @@ import {
   resolveEffectiveParishOrgId,
 } from "@/lib/members/ensure-parish-profile";
 import { loadLinkedMemberRow } from "@/lib/members/load-linked-member";
+import {
+  normalizePledgeAmount,
+  withSubmittedCampaignPledge,
+} from "@/lib/members/annual-pledges";
 
 function readText(formData: FormData, key: string) {
   return String(formData.get(key) || "").trim();
@@ -467,19 +471,39 @@ async function upsertMemberForUserInner(
     church_elder_user_id: churchElderUserId ?? "",
     jumuiya_chairperson,
     jumuiya_chairperson_user_id: jumuiyaChairUserId ?? "",
+    // New registrations pledge for 2027. Leave pledge_1/2/3 as the 2026 fields.
     pledge_1:
       mode === "onboarding"
-        ? readText(formData, "pledge_1")
+        ? String(oldDetails.pledge_1 ?? "").trim()
         : String(oldDetails.pledge_1 ?? detailsWithoutPhotoData.pledge_1 ?? "").trim(),
     pledge_2:
       mode === "onboarding"
-        ? readText(formData, "pledge_2")
+        ? String(oldDetails.pledge_2 ?? "").trim()
         : String(oldDetails.pledge_2 ?? detailsWithoutPhotoData.pledge_2 ?? "").trim(),
     pledge_3:
       mode === "onboarding"
-        ? readText(formData, "pledge_3")
+        ? String(oldDetails.pledge_3 ?? "").trim()
         : String(oldDetails.pledge_3 ?? detailsWithoutPhotoData.pledge_3 ?? "").trim(),
   };
+
+  if (mode === "onboarding") {
+    const ahadi = normalizePledgeAmount(formData.get("pledge_1"));
+    if (!ahadi.ok) return { error: ahadi.error };
+    const jengo = normalizePledgeAmount(formData.get("pledge_2"));
+    if (!jengo.ok) return { error: jengo.error };
+    const dayosisi = normalizePledgeAmount(formData.get("pledge_3"));
+    if (!dayosisi.ok) return { error: dayosisi.error };
+    const total = Number(ahadi.value) + Number(jengo.value) + Number(dayosisi.value);
+    if (total <= 0) {
+      return { error: "Enter at least one 2027 pledge amount." };
+    }
+    const withCampaign = withSubmittedCampaignPledge(nextMemberDetails, {
+      ahadi: ahadi.value,
+      jengo: jengo.value,
+      dayosisi: dayosisi.value,
+    });
+    Object.assign(nextMemberDetails, withCampaign);
+  }
 
   const memberDetailsJson = JSON.parse(JSON.stringify(nextMemberDetails)) as Record<string, unknown>;
 

@@ -15,6 +15,11 @@ import {
 import { loadMemberProfileReportData, type MemberProfileReportData } from "@/lib/members/profile-report-data";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { isSingleParishDeployment } from "@/lib/deployment";
+import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
+import {
+  PLEDGE_CAMPAIGN_YEAR,
+  readCampaignPledgeSubmission,
+} from "@/lib/members/annual-pledges";
 
 type Details = Record<string, unknown>;
 
@@ -55,12 +60,18 @@ function Field({ label, value }: { label: string; value: string }) {
   );
 }
 
+function formatPledgeAmount(raw: string) {
+  const text = raw.trim();
+  if (!text) return "—";
+  const n = Number(text.replace(/,/g, ""));
+  if (!Number.isFinite(n)) return text;
+  return formatAmountTZS(n);
+}
+
 function formatPledge(details: Details, key: string) {
   const raw = readValue(details, key, "");
   if (!raw || raw === "—") return "—";
-  const n = Number(String(raw).replace(/,/g, "").trim());
-  if (!Number.isFinite(n)) return raw;
-  return formatAmountTZS(n);
+  return formatPledgeAmount(raw);
 }
 
 export async function MemberProfileReport({
@@ -75,6 +86,7 @@ export async function MemberProfileReport({
   /** When provided (e.g. from my-profile page), skips a duplicate Supabase round-trip. */
   initialData?: MemberProfileReportData | null;
 }) {
+  const pledgeLabels = envelopePledgeLabels();
   let data = initialData ?? null;
   let loadFailed = false;
 
@@ -133,6 +145,10 @@ export async function MemberProfileReport({
 
   const jumuiyaName = readValue(details, "jumuiya_name", household?.name ?? "");
   const currentYear = new Date().getFullYear();
+  const campaignPledge = readCampaignPledgeSubmission(details);
+  const historyPledgeBlank = ["pledge_1", "pledge_2", "pledge_3"].every(
+    (key) => !String(details[key] ?? "").trim(),
+  );
   const passportPhoto = readValue(details, "passport_photo_url", "");
 
   return (
@@ -281,13 +297,30 @@ export async function MemberProfileReport({
         </div>
       </Group>
 
-      <Group title={`F: Ahadi zako kwa Bwana ${currentYear}`}>
-        <div className="grid gap-4 md:grid-cols-3">
-          <Field label="Ahadi" value={formatPledge(details, "pledge_1")} />
-          <Field label="Ujenzi/Maendeleo ya Usharika" value={formatPledge(details, "pledge_2")} />
-          <Field label="Maendeleo ya Dayosisi" value={formatPledge(details, "pledge_3")} />
-        </div>
-      </Group>
+      {campaignPledge && historyPledgeBlank ? null : (
+        <Group title={`F: Ahadi zako kwa Bwana ${currentYear}`}>
+          <div className="grid gap-4 md:grid-cols-3">
+            <Field label={pledgeLabels.ahadi} value={formatPledge(details, "pledge_1")} />
+            <Field label={pledgeLabels.buildingForm} value={formatPledge(details, "pledge_2")} />
+            <Field label={pledgeLabels.fundFull} value={formatPledge(details, "pledge_3")} />
+          </div>
+        </Group>
+      )}
+      {campaignPledge ? (
+        <Group title={`Ahadi zako kwa Bwana ${PLEDGE_CAMPAIGN_YEAR}`}>
+          <div className="grid gap-4 md:grid-cols-3">
+            <Field label={pledgeLabels.ahadi} value={formatPledgeAmount(campaignPledge.amounts.ahadi)} />
+            <Field
+              label={pledgeLabels.buildingForm}
+              value={formatPledgeAmount(campaignPledge.amounts.jengo)}
+            />
+            <Field
+              label={pledgeLabels.fundFull}
+              value={formatPledgeAmount(campaignPledge.amounts.dayosisi)}
+            />
+          </div>
+        </Group>
+      ) : null}
     </div>
   );
 }

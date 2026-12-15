@@ -1,3 +1,5 @@
+import { classifyEnvelopePledge } from "@/lib/offering/envelope-pledges";
+
 /** Max envelope rows per weekly save (import grid and server must match). */
 export const WEEKLY_OFFERING_ROW_LIMIT = 250;
 
@@ -14,7 +16,7 @@ export function offeringBatchSlotLabel(slot: number): string {
   return `Batch ${slot}`;
 }
 
-/** Canonical offering type names (must match rows in `offering_types` per org). */
+/** Stored offering type names. Single-parish screens relabel these; the rows stay these names. */
 export const WEEKLY_OFFERING_TYPE_NAMES = [
   "Ahadi",
   "Jengo",
@@ -23,15 +25,9 @@ export const WEEKLY_OFFERING_TYPE_NAMES = [
 
 export type WeeklyOfferingColumn = (typeof WEEKLY_OFFERING_TYPE_NAMES)[number];
 
-/** Ahadi / Jengo / Dayosisi — recorded on envelopes, not via collective service form. */
+/** Envelope pledges recorded against an offering number, not via the collective form. */
 export function isEnvelopeOfferingTypeName(typeName: string): boolean {
-  const n = typeName.toLowerCase();
-  return (
-    n.includes("ahadi") ||
-    n.includes("jengo") ||
-    n.includes("maendeleo") ||
-    n.includes("dayosisi")
-  );
+  return classifyEnvelopePledge(typeName) !== null;
 }
 
 export type WeeklyOfferingRowInput = {

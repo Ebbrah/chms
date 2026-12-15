@@ -1,0 +1,3 @@
+-- Do not run this. Offering type rows stay named Ahadi, Jengo, and Maendeleo ya Dayosisi
+-- on both the cloud multi-parish database and the single-parish database.
+-- Kijitonyama sees Uwakili and Mfuko wa Elimu only as labels in the single-parish app.
