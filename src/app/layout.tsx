@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { PwaRegister } from "@/components/pwa-register";
 import { Toaster } from "@/components/ui/sonner";
+import { isSingleParishDeployment } from "@/lib/deployment";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -15,9 +16,13 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const APP_DESCRIPTION = "Members, offerings, finance, and reports for your church.";
+// Link previews (WhatsApp, etc.) read this title. The cloud app stays Ebenezer.
+const APP_TITLE = isSingleParishDeployment() ? "Kijitonyama LC" : "Ebenezer ChMS";
+
 export const metadata: Metadata = {
-  title: "Ebenezer ChMS",
-  description: "Members, offerings, finance, and reports for your church.",
+  title: APP_TITLE,
+  description: APP_DESCRIPTION,
   manifest: "/manifest.json",
   icons: {
     icon: [
@@ -28,10 +33,20 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: "/apple-icon.png", type: "image/png", sizes: "180x180" }],
   },
+  openGraph: {
+    title: APP_TITLE,
+    description: APP_DESCRIPTION,
+    siteName: APP_TITLE,
+    type: "website",
+  },
+  twitter: {
+    title: APP_TITLE,
+    description: APP_DESCRIPTION,
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Ebenezer ChMS",
+    title: APP_TITLE,
   },
 };
 
