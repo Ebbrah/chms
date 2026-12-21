@@ -21,7 +21,9 @@ import {
   canManageOfferings,
   canRecordMidWeekOfferings,
   canRecordWeeklyOfferings,
+  hasChurchElderRights,
   hasRole,
+  isSundayOfferingClerk,
 } from "@/lib/auth/permissions";
 import { getChurchLocalDateISO, isChurchLocalSunday } from "@/lib/offering/church-calendar";
 import {
@@ -117,7 +119,7 @@ export default async function OfferingsPage({
     hasRole(roles, "treasurer") &&
     !hasRole(roles, "admin") &&
     !hasRole(roles, "committee_head") &&
-    !hasRole(roles, "church_elder");
+    !hasChurchElderRights(roles);
 
   let batchCountQuery = supabase
     .from("offering_week_batches")
@@ -501,11 +503,7 @@ export default async function OfferingsPage({
   const today = new Date();
   const churchTodayIso = getChurchLocalDateISO(today);
   const isSunday = isChurchLocalSunday(today);
-  const isChurchElderOnly =
-    hasRole(roles, "church_elder") &&
-    !hasRole(roles, "admin") &&
-    !hasRole(roles, "treasurer") &&
-    !hasRole(roles, "committee_head");
+  const isChurchElderOnly = isSundayOfferingClerk(roles);
   /** Elders use explicit Sunday batches 1–2; server blocks each batch separately when with treasurer. */
   let elderCanRecordThisWeek = true;
   if (isChurchElderOnly) {

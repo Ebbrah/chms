@@ -1,0 +1,39 @@
+import { redirect } from "next/navigation";
+import { getMyRoles } from "@/lib/auth/session";
+import { canEnterPaperMembers } from "@/lib/auth/permissions";
+import { isSingleParishDeployment } from "@/lib/deployment";
+import { getResolvedParishOrgId } from "@/lib/members/registration-state";
+import { loadMemberEditFormData } from "@/lib/members/member-form-data";
+import { PaperEntryClient } from "./paper-entry-client";
+
+export const dynamic = "force-dynamic";
+
+export default async function PaperMemberEntryPage() {
+  if (!isSingleParishDeployment()) redirect("/dashboard");
+
+  const roles = await getMyRoles();
+  if (!canEnterPaperMembers(roles)) redirect("/dashboard");
+
+  const orgId = await getResolvedParishOrgId();
+  if (!orgId) redirect("/dashboard");
+
+  const { households, churchElderOptions, jumuiyaChairOptions } =
+    await loadMemberEditFormData(orgId);
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Paper registration</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Enter member profiles from paper forms without creating a login. When the member later
+          signs in with WhatsApp, this profile is used so they do not fill the form again.
+        </p>
+      </div>
+      <PaperEntryClient
+        households={households}
+        churchElderOptions={churchElderOptions}
+        jumuiyaChairOptions={jumuiyaChairOptions}
+      />
+    </div>
+  );
+}

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import type { AppRole } from "@/lib/auth/roles";
 import {
+  canEnterPaperMembers,
   canFinance,
   canManageOfferings,
   canManageCommitteeBudget,
@@ -15,7 +16,9 @@ import {
   canViewOfferingReportsNav,
   canManageTravelCertificates,
   hasRole,
+  isSundayOfferingClerk,
 } from "@/lib/auth/permissions";
+import { isSingleParishDeployment } from "@/lib/deployment";
 import { getChurchTimeZone } from "@/lib/offering/church-calendar";
 import { WhatsappIcon } from "@/components/whatsapp/whatsapp-icon";
 import {
@@ -35,6 +38,11 @@ const links: {
     visible: (r) => canManageMembers(r),
   },
   {
+    href: "/dashboard/members/paper-entry",
+    label: "Paper registration",
+    visible: (r) => isSingleParishDeployment() && canEnterPaperMembers(r),
+  },
+  {
     href: "/dashboard/members/pending-registrations",
     label: "Pending registrations",
     visible: (r) => canFinance(r),
@@ -48,12 +56,7 @@ const links: {
     href: "/dashboard/offerings",
     label: "Offerings",
     visible: (r, isSunday) => {
-      const isChurchElderOnly =
-        hasRole(r, "church_elder") &&
-        !hasRole(r, "admin") &&
-        !hasRole(r, "treasurer") &&
-        !hasRole(r, "committee_head");
-      if (isChurchElderOnly && !isSunday) return false;
+      if (isSundayOfferingClerk(r) && !isSunday) return false;
       return canManageOfferings(r);
     },
   },

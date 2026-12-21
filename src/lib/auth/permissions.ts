@@ -43,12 +43,35 @@ export function canIssueTravelCertificates(roles: AppRole[]) {
   return hasRole(roles, "pastor") || hasRole(roles, "evangelist");
 }
 
+/** Church elder, or Sub Admin (single-parish) who inherits those offering rights. */
+export function hasChurchElderRights(roles: AppRole[]) {
+  return hasRole(roles, "church_elder") || hasRole(roles, "sub_admin");
+}
+
+/**
+ * Sunday offering clerks: elders and Sub Admins who do not also hold a
+ * weekday offering role. The offerings screen is limited to Sundays for them.
+ */
+export function isSundayOfferingClerk(roles: AppRole[]) {
+  return (
+    hasChurchElderRights(roles) &&
+    !hasRole(roles, "admin") &&
+    !hasRole(roles, "treasurer") &&
+    !hasRole(roles, "committee_head")
+  );
+}
+
+/** Enter a full member profile from a paper form, without creating a login. */
+export function canEnterPaperMembers(roles: AppRole[]) {
+  return hasRole(roles, "sub_admin") || canFinance(roles);
+}
+
 export function canManageOfferings(roles: AppRole[]) {
   return (
     hasRole(roles, "admin") ||
     hasRole(roles, "treasurer") ||
     hasRole(roles, "committee_head") ||
-    hasRole(roles, "church_elder")
+    hasChurchElderRights(roles)
   );
 }
 
@@ -85,7 +108,7 @@ export function canRecordWeeklyOfferings(roles: AppRole[]) {
   return (
     hasRole(roles, "admin") ||
     hasRole(roles, "committee_head") ||
-    hasRole(roles, "church_elder")
+    hasChurchElderRights(roles)
   );
 }
 

@@ -1,6 +1,15 @@
 import { createClient } from "@/lib/supabase/server";
+import { APP_ROLES, type AppRole } from "@/lib/auth/roles";
+import { isSingleParishDeployment } from "@/lib/deployment";
 import { RolesSection } from "./roles-section";
 import { RolesUserTable } from "./roles-user-table";
+
+const ROLE_LABELS: Record<string, string> = {
+  sub_admin: "Sub Admin",
+  church_elder: "Mzee wa kanisa",
+  committee_head: "Mwenyekiti wa kamati",
+  jumuiya_chairman: "Mwenyekiti wa Jumuiya",
+};
 
 export default async function RolesSettingsPage() {
   const supabase = await createClient();
@@ -58,13 +67,20 @@ export default async function RolesSettingsPage() {
         committeeHeadProfiles={committeeHeadProfiles}
         jumuiyaChairmanProfiles={jumuiyaChairmanProfiles}
         churchElderProfiles={churchElderProfiles}
+        assignableRoles={
+          isSingleParishDeployment()
+            ? [...APP_ROLES]
+            : APP_ROLES.filter((role): role is AppRole => role !== "sub_admin")
+        }
       />
       <RolesUserTable
         rows={(profiles ?? []).map((p) => ({
           id: p.id,
           full_name: p.full_name,
           phone: p.phone,
-          roles: (rolesByUser.get(p.id) ?? []).join(", "),
+          roles: (rolesByUser.get(p.id) ?? [])
+            .map((role) => ROLE_LABELS[role] ?? role)
+            .join(", "),
         }))}
       />
     </div>

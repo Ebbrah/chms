@@ -7,6 +7,7 @@ import {
   completeMemberRegistration,
   getHouseholdLeaderIdsForForm,
   revokeUserIfNoOfferingNumber,
+  savePaperMemberRegistration,
   updateMyMemberProfile,
   upsertMemberForUser,
 } from "@/lib/actions/members";
@@ -25,7 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PLEDGE_CAMPAIGN_YEAR } from "@/lib/members/annual-pledges";
+import { PLEDGE_CAMPAIGN_YEAR, readDisplayedCampaignPledges } from "@/lib/members/annual-pledges";
 import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 
 type Member = Record<string, unknown> & { id?: string; offering_number?: string | null };
@@ -67,7 +68,7 @@ function detailsOf(member: Member) {
   return member.member_details as Record<string, string>;
 }
 
-type FormMode = "admin" | "self" | "onboarding";
+type FormMode = "admin" | "self" | "onboarding" | "paper";
 
 export function MemberEditForm({
   userId,
@@ -79,6 +80,7 @@ export function MemberEditForm({
   jumuiyaChairOptions,
   allowEditDisplayName,
   mode = "admin",
+  seedId = "",
 }: {
   userId: string;
   fullName: string;
@@ -89,6 +91,8 @@ export function MemberEditForm({
   jumuiyaChairOptions: ChairOpt[];
   allowEditDisplayName: boolean;
   mode?: FormMode;
+  /** member_seeds.id when entering a paper form (no login). */
+  seedId?: string;
 }) {
   const router = useRouter();
   const pledgeLabels = envelopePledgeLabels();
@@ -96,8 +100,9 @@ export function MemberEditForm({
   const [submitting, setSubmitting] = useState(false);
   const isSelfMode = mode === "self";
   const isOnboardingMode = mode === "onboarding";
-  const canEditName = allowEditDisplayName && !isSelfMode && !isOnboardingMode;
-  const pledgesEditable = isOnboardingMode;
+  const isPaperMode = mode === "paper";
+  const canEditName = (allowEditDisplayName && !isSelfMode && !isOnboardingMode) || isPaperMode;
+  const pledgesEditable = isOnboardingMode || isPaperMode;
   const showAdminFields = mode === "admin";
   const showRevoke = mode === "admin";
   const [displayName, setDisplayName] = useState(fullName);
@@ -105,6 +110,7 @@ export function MemberEditForm({
     setDisplayName(fullName);
   }, [fullName]);
   const details = detailsOf(member ?? {}) as Record<string, unknown>;
+  const paperCampaignPledges = isPaperMode ? readDisplayedCampaignPledges(details) : null;
   const [householdId, setHouseholdId] = useState<string>(
     String(member?.household_id ?? "__none__"),
   );
@@ -264,6 +270,17 @@ export function MemberEditForm({
         return;
       }
 
+      if (isPaperMode) {
+        const res = await savePaperMemberRegistration(fd);
+        if ("error" in res && res.error) {
+          setMsg(res.error);
+          return;
+        }
+        setMsg("Paper profile saved. It will attach when this member signs in with WhatsApp.");
+        router.refresh();
+        return;
+      }
+
       const res = isSelfMode
         ? await updateMyMemberProfile(fd)
         : await upsertMemberForUser(userId, fd);
@@ -302,7 +319,9 @@ export function MemberEditForm({
     ? "Complete your member registration"
     : isSelfMode
       ? "Update your profile"
-      : "Member profile verification";
+      : isPaperMode
+        ? "Paper registration"
+        : "Member profile verification";
 
   return (
     <Card>
@@ -311,6 +330,12 @@ export function MemberEditForm({
         {isOnboardingMode ? (
           <p className="text-sm text-muted-foreground">
             Fill in your member profile. Your offering number will be assigned after parish approval.
+          </p>
+        ) : null}
+        {isPaperMode ? (
+          <p className="text-sm text-muted-foreground">
+            Enter the paper registration form. No WhatsApp OTP is sent. When the member later signs
+            in, this profile is attached automatically.
           </p>
         ) : null}
         {isSelfMode ? (
@@ -322,8 +347,9 @@ export function MemberEditForm({
       <CardContent>
         <form onSubmit={(e) => void onSubmit(e)} className="grid gap-4 sm:grid-cols-2">
           <fieldset disabled={submitting} className="contents">
+          {isPaperMode ? <input type="hidden" name="seed_id" value={seedId} /> : null}
           {msg ? (
-            <p className={`text-sm ${msg.includes("sign in") || msg.includes("Unauthorized") ? "text-destructive" : "text-muted-foreground"}`}>
+            <p className={`text-sm ${msg.includes("sign in") || msg.includes("Unauthorized") ? "text-destructive" : "text-muted-foreground"} sm:col-span-2`}>
               {msg}
             </p>
           ) : null}
@@ -347,12 +373,11 @@ export function MemberEditForm({
           </div>
           <div className="grid gap-2">
             <Label htmlFor="email">Barua pepe</Label>
-            <Input
-              id="email"
-              name="email"
-              value={email}
-              readOnly
-            />
+            {isPaperMode ? (
+              <Input id="email" name="email" type="email" defaultValue={email} />
+            ) : (
+              <Input id="email" name="email" value={email} readOnly />
+            )}
           </div>
           <div className="grid gap-2">
             <Label>Member passport photo</Label>
@@ -380,9 +405,13 @@ export function MemberEditForm({
                 id="offering_number"
                 name="offering_number"
                 defaultValue={String(member?.offering_number ?? "")}
-                readOnly
+                readOnly={!isPaperMode}
               />
-              <p className="text-xs text-muted-foreground">Managed from uploaded seed data.</p>
+              <p className="text-xs text-muted-foreground">
+                {isPaperMode
+                  ? "Optional. Leave blank for members who do not have a number yet; match them later by phone."
+                  : "Managed from uploaded seed data."}
+              </p>
             </div>
           ) : null}
           <div className="grid gap-2">
@@ -742,7 +771,7 @@ export function MemberEditForm({
           ) : null}
           <div className="grid gap-2">
             <Label htmlFor="pledge_1">
-              {isOnboardingMode
+              {isOnboardingMode || isPaperMode
                 ? `${pledgeLabels.ahadi} (${PLEDGE_CAMPAIGN_YEAR})`
                 : pledgeLabels.ahadi}
             </Label>
@@ -750,13 +779,19 @@ export function MemberEditForm({
               id="pledge_1"
               name="pledge_1"
               inputMode="decimal"
-              defaultValue={isOnboardingMode ? "" : String(details.pledge_1 ?? "")}
+              defaultValue={
+                isOnboardingMode
+                  ? ""
+                  : isPaperMode
+                    ? paperCampaignPledges?.ahadi ?? ""
+                    : String(details.pledge_1 ?? "")
+              }
               readOnly={!pledgesEditable}
             />
           </div>
           <div className="grid gap-2">
             <Label htmlFor="pledge_2">
-              {isOnboardingMode
+              {isOnboardingMode || isPaperMode
                 ? `${pledgeLabels.buildingForm} (${PLEDGE_CAMPAIGN_YEAR})`
                 : pledgeLabels.buildingForm}
             </Label>
@@ -764,13 +799,19 @@ export function MemberEditForm({
               id="pledge_2"
               name="pledge_2"
               inputMode="decimal"
-              defaultValue={isOnboardingMode ? "" : String(details.pledge_2 ?? "")}
+              defaultValue={
+                isOnboardingMode
+                  ? ""
+                  : isPaperMode
+                    ? paperCampaignPledges?.jengo ?? ""
+                    : String(details.pledge_2 ?? "")
+              }
               readOnly={!pledgesEditable}
             />
           </div>
           <div className="grid gap-2 sm:col-span-2">
             <Label htmlFor="pledge_3">
-              {isOnboardingMode
+              {isOnboardingMode || isPaperMode
                 ? `${pledgeLabels.fundFull} (${PLEDGE_CAMPAIGN_YEAR})`
                 : pledgeLabels.fundFull}
             </Label>
@@ -778,7 +819,13 @@ export function MemberEditForm({
               id="pledge_3"
               name="pledge_3"
               inputMode="decimal"
-              defaultValue={isOnboardingMode ? "" : String(details.pledge_3 ?? "")}
+              defaultValue={
+                isOnboardingMode
+                  ? ""
+                  : isPaperMode
+                    ? paperCampaignPledges?.dayosisi ?? ""
+                    : String(details.pledge_3 ?? "")
+              }
               readOnly={!pledgesEditable}
             />
             {!pledgesEditable ? (
@@ -789,9 +836,9 @@ export function MemberEditForm({
               </p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                Enter your pledges for {PLEDGE_CAMPAIGN_YEAR}. At least one amount is required.
-                These amounts are saved as {PLEDGE_CAMPAIGN_YEAR} pledges, not{" "}
-                {PLEDGE_CAMPAIGN_YEAR - 1}.
+                {isPaperMode
+                  ? `Optional ${PLEDGE_CAMPAIGN_YEAR} pledges from the paper form. Existing 2026 envelope amounts on the uploaded list are kept.`
+                  : `Enter your pledges for ${PLEDGE_CAMPAIGN_YEAR}. At least one amount is required. These amounts are saved as ${PLEDGE_CAMPAIGN_YEAR} pledges, not ${PLEDGE_CAMPAIGN_YEAR - 1}.`}
               </p>
             )}
           </div>

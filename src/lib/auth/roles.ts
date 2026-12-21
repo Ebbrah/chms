@@ -1,6 +1,8 @@
 export const APP_ROLES = [
   "admin",
   "treasurer",
+  // Kijitonyama only: paper registration plus church-elder offering rights.
+  "sub_admin",
   "church_elder",
   "pastor",
   "assistant_pastor",

@@ -30,6 +30,7 @@ type H = { id: string; name?: string | null };
 const ROLE_LABELS: Record<AppRole, string> = {
   admin: "Admin",
   treasurer: "Treasurer",
+  sub_admin: "Sub Admin",
   church_elder: "Mzee wa kanisa",
   pastor: "Pastor",
   assistant_pastor: "Assistant Pastor",
@@ -112,6 +113,7 @@ export function RolesSection({
   committeeHeadProfiles,
   jumuiyaChairmanProfiles,
   churchElderProfiles,
+  assignableRoles = APP_ROLES,
 }: {
   profiles: P[];
   committees: C[];
@@ -119,6 +121,8 @@ export function RolesSection({
   committeeHeadProfiles: P[];
   jumuiyaChairmanProfiles: P[];
   churchElderProfiles: P[];
+  /** Sub Admin is omitted on the multi-parish app. */
+  assignableRoles?: AppRole[];
 }) {
   const router = useRouter();
   const [msg, setMsg] = useState<string | null>(null);
@@ -243,7 +247,7 @@ export function RolesSection({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {APP_ROLES.map((r) => (
+                  {assignableRoles.map((r) => (
                     <SelectItem key={r} value={r}>
                       {ROLE_LABELS[r]}
                     </SelectItem>
@@ -272,7 +276,7 @@ export function RolesSection({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {APP_ROLES.map((r) => (
+                  {assignableRoles.map((r) => (
                     <SelectItem key={r} value={r}>
                       {ROLE_LABELS[r]}
                     </SelectItem>
