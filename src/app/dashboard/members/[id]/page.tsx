@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,9 @@ export default async function MemberDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const roles = await getMyRoles();
+  if (!canFinance(roles)) redirect("/dashboard");
+
   const { id } = await params;
   const supabase = await createClient();
   const { data: profile } = await supabase
@@ -35,7 +38,6 @@ export default async function MemberDetailPage({
   const { households, churchElderOptions, jumuiyaChairOptions } =
     await loadMemberEditFormData(orgId);
 
-  const roles = await getMyRoles();
   const allowEditDisplayName = canFinance(roles);
 
   return (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { lookupPaperMemberSeed, type PaperMemberSeedView } from "@/lib/actions/members";
 import { MemberEditForm } from "@/app/dashboard/members/[id]/member-edit-form";
 import { Button } from "@/components/ui/button";
@@ -43,17 +44,22 @@ export function PaperEntryClient({
   households,
   churchElderOptions,
   jumuiyaChairOptions,
+  initialSeed = null,
 }: {
   households: Household[];
   churchElderOptions: ElderOpt[];
   jumuiyaChairOptions: ChairOpt[];
+  initialSeed?: PaperMemberSeedView | null;
 }) {
-  const [offeringNumber, setOfferingNumber] = useState("");
-  const [phone, setPhone] = useState("");
-  const [lookupMsg, setLookupMsg] = useState<string | null>(null);
+  const router = useRouter();
+  const [offeringNumber, setOfferingNumber] = useState(initialSeed?.offeringNumber ?? "");
+  const [phone, setPhone] = useState(initialSeed?.phone ?? "");
+  const [lookupMsg, setLookupMsg] = useState<string | null>(
+    initialSeed ? `Loaded ${initialSeed.fullName}. Update the form and save.` : null,
+  );
   const [lookingUp, setLookingUp] = useState(false);
-  const [formKey, setFormKey] = useState("blank");
-  const [seed, setSeed] = useState<PaperMemberSeedView | null>(null);
+  const [formKey, setFormKey] = useState(initialSeed?.seedId || "blank");
+  const [seed, setSeed] = useState<PaperMemberSeedView | null>(initialSeed);
   const [prefill, setPrefill] = useState<{ offeringNumber: string; phone: string }>({
     offeringNumber: "",
     phone: "",
@@ -93,9 +99,22 @@ export function PaperEntryClient({
 
   function onBlank() {
     setSeed(null);
+    setOfferingNumber("");
+    setPhone("");
     setPrefill({ offeringNumber: "", phone: "" });
     setFormKey(`blank-${Date.now()}`);
     setLookupMsg("New member form.");
+    router.replace("/dashboard/members/paper-entry");
+  }
+
+  function onPaperSaved() {
+    setSeed(null);
+    setOfferingNumber("");
+    setPhone("");
+    setPrefill({ offeringNumber: "", phone: "" });
+    setFormKey(`blank-${Date.now()}`);
+    setLookupMsg(null);
+    router.replace("/dashboard/members/paper-entry");
   }
 
   const member = seedToMember(
@@ -171,6 +190,7 @@ export function PaperEntryClient({
         jumuiyaChairOptions={jumuiyaChairOptions}
         allowEditDisplayName
         mode="paper"
+        onPaperSaved={onPaperSaved}
       />
     </div>
   );

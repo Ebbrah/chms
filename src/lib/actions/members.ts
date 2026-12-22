@@ -754,6 +754,26 @@ export async function lookupPaperMemberSeed(
   return { ok: true as const, seed: null };
 }
 
+/** Load one uploaded row so paper registration can correct a previous entry. */
+export async function getPaperMemberSeedById(
+  seedId: string,
+): Promise<{ error: string } | { ok: true; seed: PaperMemberSeedView | null }> {
+  const access = await assertPaperEntryAccess();
+  if ("error" in access) return { error: access.error ?? "Unauthorized" };
+
+  const id = seedId.trim();
+  if (!id) return { ok: true, seed: null };
+
+  const { data, error } = await access.supabase
+    .from("member_seeds")
+    .select("id, offering_number, full_name, phone, gender, raw")
+    .eq("org_id", access.orgId)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) return { error: error.message };
+  return { ok: true, seed: data ? seedRowToView(data) : null };
+}
+
 /**
  * Paper registration has no login, so the church member row is stored with
  * user_id null until WhatsApp signup claims it. A signed-in member who already
@@ -1010,12 +1030,21 @@ export async function savePaperMemberRegistration(formData: FormData) {
     const dayosisi = normalizePledgeAmount(formData.get("pledge_3"));
     if (!dayosisi.ok) return { error: dayosisi.error };
     const campaignTotal = Number(ahadi.value) + Number(jengo.value) + Number(dayosisi.value);
+    // The uploaded list reads pledge_ahadi/jengo/dayosisi. Keep prior envelope
+    // amounts when this form left pledges blank, and record entered 2027 amounts
+    // both in pledges_by_year and in those columns.
+    let pledgeAhadi = existing?.pledge_ahadi ?? null;
+    let pledgeJengo = existing?.pledge_jengo ?? null;
+    let pledgeDayosisi = existing?.pledge_dayosisi ?? null;
     if (campaignTotal > 0) {
       nextRaw = withSubmittedCampaignPledge(nextRaw, {
         ahadi: ahadi.value,
         jengo: jengo.value,
         dayosisi: dayosisi.value,
       });
+      pledgeAhadi = Number(ahadi.value);
+      pledgeJengo = Number(jengo.value);
+      pledgeDayosisi = Number(dayosisi.value);
     }
 
     nextRaw.registration_source = "paper";
@@ -1026,9 +1055,9 @@ export async function savePaperMemberRegistration(formData: FormData) {
       full_name: fullName,
       gender,
       phone,
-      pledge_ahadi: existing?.pledge_ahadi ?? null,
-      pledge_jengo: existing?.pledge_jengo ?? null,
-      pledge_dayosisi: existing?.pledge_dayosisi ?? null,
+      pledge_ahadi: pledgeAhadi,
+      pledge_jengo: pledgeJengo,
+      pledge_dayosisi: pledgeDayosisi,
       raw: JSON.parse(JSON.stringify(nextRaw)) as Record<string, unknown>,
     };
 
@@ -1066,6 +1095,8 @@ export async function savePaperMemberRegistration(formData: FormData) {
     revalidatePath("/dashboard/members/paper-entry");
     revalidatePath("/dashboard/members/paper-members");
     revalidatePath("/dashboard/members/unregistered-seeds");
+    if (savedSeedId) revalidatePath(`/dashboard/members/unregistered-seeds/${savedSeedId}`);
+    revalidatePath("/dashboard/members/pledges-2027");
     revalidatePath("/dashboard/members/cards");
     revalidatePath("/dashboard/members");
     return { ok: true as const, seedId: savedSeedId };

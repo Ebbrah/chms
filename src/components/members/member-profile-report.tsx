@@ -77,11 +77,14 @@ function formatPledge(details: Details, key: string) {
 export async function MemberProfileReport({
   profileId,
   canEdit = false,
+  editHref,
   backHref = "/dashboard",
   initialData,
 }: {
   profileId: string;
   canEdit?: boolean;
+  /** Override the default member-edit link, used for uploaded rows with no login. */
+  editHref?: string;
   backHref?: string;
   /** When provided (e.g. from my-profile page), skips a duplicate Supabase round-trip. */
   initialData?: MemberProfileReportData | null;
@@ -158,7 +161,7 @@ export async function MemberProfileReport({
         <div className="flex gap-2">
           {canEdit ? (
             <Button variant="outline" asChild>
-              <Link href={`/dashboard/members/${profileId}`}>Edit</Link>
+              <Link href={editHref ?? `/dashboard/members/${profileId}`}>Edit</Link>
             </Button>
           ) : null}
           <Button variant="outline" asChild>

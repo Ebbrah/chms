@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { toast } from "sonner";
 import { PLEDGE_CAMPAIGN_YEAR, readDisplayedCampaignPledges } from "@/lib/members/annual-pledges";
 import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 
@@ -81,6 +82,7 @@ export function MemberEditForm({
   allowEditDisplayName,
   mode = "admin",
   seedId = "",
+  onPaperSaved,
 }: {
   userId: string;
   fullName: string;
@@ -93,6 +95,8 @@ export function MemberEditForm({
   mode?: FormMode;
   /** member_seeds.id when entering a paper form (no login). */
   seedId?: string;
+  /** Paper registration: parent clears the form after a successful save. */
+  onPaperSaved?: () => void;
 }) {
   const router = useRouter();
   const pledgeLabels = envelopePledgeLabels();
@@ -276,7 +280,8 @@ export function MemberEditForm({
           setMsg(res.error);
           return;
         }
-        setMsg("Saved. This member is now on the Paper members list.");
+        toast.success("Saved. This member is on the uploaded list.");
+        onPaperSaved?.();
         router.refresh();
         return;
       }
@@ -349,7 +354,7 @@ export function MemberEditForm({
           <fieldset disabled={submitting} className="contents">
           {isPaperMode ? <input type="hidden" name="seed_id" value={seedId} /> : null}
           {msg ? (
-            <p className={`text-sm ${msg.includes("sign in") || msg.includes("Unauthorized") ? "text-destructive" : "text-muted-foreground"} sm:col-span-2`}>
+            <p className={`text-sm ${msg.startsWith("Saved") ? "text-muted-foreground" : "text-destructive"} sm:col-span-2`}>
               {msg}
             </p>
           ) : null}
@@ -837,7 +842,7 @@ export function MemberEditForm({
             ) : (
               <p className="text-xs text-muted-foreground">
                 {isPaperMode
-                  ? `Optional ${PLEDGE_CAMPAIGN_YEAR} pledges from the paper form. Existing 2026 envelope amounts on the uploaded list are kept.`
+                  ? `Optional ${PLEDGE_CAMPAIGN_YEAR} pledges from the paper form. Entered amounts are saved and shown on the uploaded list.`
                   : `Enter your pledges for ${PLEDGE_CAMPAIGN_YEAR}. At least one amount is required. These amounts are saved as ${PLEDGE_CAMPAIGN_YEAR} pledges, not ${PLEDGE_CAMPAIGN_YEAR - 1}.`}
               </p>
             )}

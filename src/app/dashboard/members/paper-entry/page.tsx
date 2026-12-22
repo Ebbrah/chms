@@ -6,11 +6,16 @@ import { canEnterPaperMembers } from "@/lib/auth/permissions";
 import { isSingleParishDeployment } from "@/lib/deployment";
 import { getResolvedParishOrgId } from "@/lib/members/registration-state";
 import { loadMemberEditFormData } from "@/lib/members/member-form-data";
+import { getPaperMemberSeedById } from "@/lib/actions/members";
 import { PaperEntryClient } from "./paper-entry-client";
 
 export const dynamic = "force-dynamic";
 
-export default async function PaperMemberEntryPage() {
+export default async function PaperMemberEntryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ seed?: string }>;
+}) {
   if (!isSingleParishDeployment()) redirect("/dashboard");
 
   const roles = await getMyRoles();
@@ -19,8 +24,12 @@ export default async function PaperMemberEntryPage() {
   const orgId = await getResolvedParishOrgId();
   if (!orgId) redirect("/dashboard");
 
-  const { households, churchElderOptions, jumuiyaChairOptions } =
-    await loadMemberEditFormData(orgId);
+  const { seed: seedParam } = await searchParams;
+  const [{ households, churchElderOptions, jumuiyaChairOptions }, loadedSeed] = await Promise.all([
+    loadMemberEditFormData(orgId),
+    seedParam ? getPaperMemberSeedById(seedParam) : Promise.resolve(null),
+  ]);
+  const initialSeed = loadedSeed && "ok" in loadedSeed ? loadedSeed.seed : null;
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -37,9 +46,11 @@ export default async function PaperMemberEntryPage() {
         </Button>
       </div>
       <PaperEntryClient
+        key={initialSeed?.seedId ?? "blank"}
         households={households}
         churchElderOptions={churchElderOptions}
         jumuiyaChairOptions={jumuiyaChairOptions}
+        initialSeed={initialSeed}
       />
     </div>
   );

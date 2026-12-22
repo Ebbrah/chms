@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { getMyRoles } from "@/lib/auth/session";
@@ -7,8 +8,13 @@ import { isSingleParishDeployment } from "@/lib/deployment";
 import { MembersTable, type MemberRow, type ProfileRow } from "./members-table";
 
 export default async function MembersPage() {
-  const supabase = await createClient();
   const roles = await getMyRoles();
+  if (!canFinance(roles)) {
+    if (canEnterPaperMembers(roles)) redirect("/dashboard/members/unregistered-seeds");
+    redirect("/dashboard");
+  }
+
+  const supabase = await createClient();
   const showPendingLink = canFinance(roles);
   const showPaperMembersLink = isSingleParishDeployment() && canEnterPaperMembers(roles);
   const showPledge2027Link = canViewCampaignPledgesNav(roles);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { formatAmountTZS } from "@/lib/format/amount";
@@ -32,9 +33,15 @@ function fmtPledge(v: number | null) {
 export function UnregisteredSeedsTable({
   unmatchedRows,
   allRows,
+  canCorrect = false,
+  allowShowAll = true,
 }: {
   unmatchedRows: UnregisteredSeedRow[];
   allRows: UnregisteredSeedRow[];
+  /** Sub admin and finance can open the paper form to fix a mistaken entry. */
+  canCorrect?: boolean;
+  /** Finance can also browse rows that already have a login. */
+  allowShowAll?: boolean;
 }) {
   const pledgeLabels = envelopePledgeLabels();
   const [query, setQuery] = useState("");
@@ -56,14 +63,21 @@ export function UnregisteredSeedsTable({
     <div className="space-y-3">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">
-          <label className="flex items-center gap-2 text-sm text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={showAll}
-              onChange={(e) => setShowAll(e.target.checked)}
-            />
-            Show all uploaded rows
-          </label>
+          {allowShowAll ? (
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={showAll}
+                onChange={(e) => setShowAll(e.target.checked)}
+              />
+              Show all uploaded rows
+            </label>
+          ) : (
+            <span>
+              {unmatchedRows.length} uploaded {unmatchedRows.length === 1 ? "member" : "members"} not
+              yet registered
+            </span>
+          )}
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-[460px] sm:flex-row sm:items-center sm:justify-end">
           <Input
@@ -91,12 +105,13 @@ export function UnregisteredSeedsTable({
               <TableHead>{pledgeLabels.ahadi}</TableHead>
               <TableHead>{pledgeLabels.building}</TableHead>
               <TableHead>{pledgeLabels.fundShort}</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filteredRows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-center text-muted-foreground">
+                <TableCell colSpan={9} className="text-center text-muted-foreground">
                   No matching uploaded members.
                 </TableCell>
               </TableRow>
@@ -110,6 +125,18 @@ export function UnregisteredSeedsTable({
                   <TableCell>{fmtPledge(seed.pledge_ahadi)}</TableCell>
                   <TableCell>{fmtPledge(seed.pledge_jengo)}</TableCell>
                   <TableCell>{fmtPledge(seed.pledge_dayosisi)}</TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end gap-2">
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/dashboard/members/unregistered-seeds/${seed.id}`}>View</Link>
+                      </Button>
+                      {canCorrect ? (
+                        <Button variant="outline" size="sm" asChild>
+                          <Link href={`/dashboard/members/paper-entry?seed=${seed.id}`}>Edit</Link>
+                        </Button>
+                      ) : null}
+                    </div>
+                  </TableCell>
                 </TableRow>
               ))
             )}

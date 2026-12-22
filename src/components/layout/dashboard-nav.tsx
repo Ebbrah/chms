@@ -7,9 +7,9 @@ import type { AppRole } from "@/lib/auth/roles";
 import {
   canEnterPaperMembers,
   canFinance,
+  canManageMembers,
   canManageOfferings,
   canManageCommitteeBudget,
-  canManageMembers,
   canManageRoles,
   canViewJumuiyaReports,
   canViewCampaignPledgesNav,
@@ -46,6 +46,12 @@ const links: {
     href: "/dashboard/members/paper-members",
     label: "Paper members",
     visible: (r) => isSingleParishDeployment() && canEnterPaperMembers(r),
+  },
+  {
+    href: "/dashboard/members/unregistered-seeds",
+    label: "Uploaded but not registered",
+    visible: (r) =>
+      isSingleParishDeployment() && canEnterPaperMembers(r) && !canManageMembers(r),
   },
   {
     href: "/dashboard/members/pending-registrations",

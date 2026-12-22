@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
+import { getMyRoles } from "@/lib/auth/session";
+import { canFinance } from "@/lib/auth/permissions";
 import { MembersWithCardsTable, type MemberRow as MemberRowClient } from "./members-with-cards-table";
 
 type MemberRow = {
@@ -17,6 +20,9 @@ type MemberRow = {
 const PAGE_SIZE = 1000;
 
 export default async function MembersWithCardsPage() {
+  const roles = await getMyRoles();
+  if (!canFinance(roles)) redirect("/dashboard");
+
   const supabase = await createClient();
   const rows: MemberRow[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
