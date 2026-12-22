@@ -43,6 +43,11 @@ const links: {
     visible: (r) => isSingleParishDeployment() && canEnterPaperMembers(r),
   },
   {
+    href: "/dashboard/members/paper-members",
+    label: "Paper members",
+    visible: (r) => isSingleParishDeployment() && canEnterPaperMembers(r),
+  },
+  {
     href: "/dashboard/members/pending-registrations",
     label: "Pending registrations",
     visible: (r) => canFinance(r),

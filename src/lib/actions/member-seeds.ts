@@ -9,6 +9,7 @@ import {
   asMemberDetails,
   hasSubmittedPledgeYear,
 } from "@/lib/members/annual-pledges";
+import { maxSeedImportRows } from "@/lib/members/seed-import-limit";
 
 export type MemberSeedInput = {
   offering_number: string;
@@ -127,15 +128,24 @@ export async function upsertMemberSeeds(
 
   if (!rows.length) return { error: "No valid rows found" };
 
+  const maxRows = maxSeedImportRows();
+  if (rows.length > maxRows) {
+    return { error: `A single upload can include at most ${maxRows} rows.` };
+  }
+
   if (options?.replaceExisting) {
     const { error: deleteError } = await supabase.from("member_seeds").delete().eq("org_id", orgId);
     if (deleteError) return { error: deleteError.message };
   }
 
-  const { error } = await supabase.from("member_seeds").upsert(rows, {
-    onConflict: "org_id,offering_number",
-  });
-  if (error) return { error: error.message };
+  // PostgREST rejects very large upsert bodies, so write the congregation list in batches.
+  const chunkSize = 500;
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    const { error } = await supabase.from("member_seeds").upsert(rows.slice(i, i + chunkSize), {
+      onConflict: "org_id,offering_number",
+    });
+    if (error) return { error: error.message };
+  }
 
   revalidatePath("/dashboard/members");
   revalidatePath("/dashboard/members/import");

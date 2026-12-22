@@ -122,7 +122,7 @@ export function RolesSection({
   jumuiyaChairmanProfiles: P[];
   churchElderProfiles: P[];
   /** Sub Admin is omitted on the multi-parish app. */
-  assignableRoles?: AppRole[];
+  assignableRoles?: readonly AppRole[];
 }) {
   const router = useRouter();
   const [msg, setMsg] = useState<string | null>(null);

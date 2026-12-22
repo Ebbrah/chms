@@ -9,8 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatAmountTZS } from "@/lib/format/amount";
 import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
+import { maxSeedImportRows } from "@/lib/members/seed-import-limit";
 
-const MAX_SEED_IMPORT_ROWS = 1000;
+const MAX_SEED_IMPORT_ROWS = maxSeedImportRows();
 
 type ExcelCellLike =
   | string

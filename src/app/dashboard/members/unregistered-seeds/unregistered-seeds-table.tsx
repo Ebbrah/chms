@@ -16,7 +16,7 @@ import {
 
 export type UnregisteredSeedRow = {
   id: string;
-  offering_number: string;
+  offering_number: string | null;
   full_name: string;
   gender: string | null;
   phone: string | null;

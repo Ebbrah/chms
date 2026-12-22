@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Button } from "@/components/ui/button";
 import { getMyRoles } from "@/lib/auth/session";
 import { canEnterPaperMembers } from "@/lib/auth/permissions";
 import { isSingleParishDeployment } from "@/lib/deployment";
@@ -22,12 +24,17 @@ export default async function PaperMemberEntryPage() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Paper registration</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Enter member profiles from paper forms without creating a login. When the member later
-          signs in with WhatsApp, this profile is used so they do not fill the form again.
-        </p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Paper registration</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Enter member profiles from paper forms without creating a login. When the member later
+            signs in with WhatsApp, this profile is used so they do not fill the form again.
+          </p>
+        </div>
+        <Button variant="outline" asChild>
+          <Link href="/dashboard/members/paper-members">Paper members</Link>
+        </Button>
       </div>
       <PaperEntryClient
         households={households}

@@ -14,15 +14,23 @@ type MemberRow = {
   updated_at: string;
 };
 
+const PAGE_SIZE = 1000;
+
 export default async function MembersWithCardsPage() {
   const supabase = await createClient();
-  const { data: rows } = await supabase
-    .from("members")
-    .select(
-      "id, user_id, phone, status, offering_number, household_id, member_details, updated_at",
-    )
-    .order("updated_at", { ascending: false })
-    .limit(1000);
+  const rows: MemberRow[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from("members")
+      .select(
+        "id, user_id, phone, status, offering_number, household_id, member_details, updated_at",
+      )
+      .order("updated_at", { ascending: false })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...((data ?? []) as MemberRow[]));
+    if (!data || data.length < PAGE_SIZE) break;
+  }
 
   const householdIds = Array.from(
     new Set((rows ?? []).map((r) => String((r as MemberRow).household_id ?? "")).filter(Boolean)),
@@ -37,9 +45,19 @@ export default async function MembersWithCardsPage() {
   }
 
   const latestByUser = new Map<string, MemberRow>();
-  for (const row of (rows ?? []) as MemberRow[]) {
-    const key = String(row.user_id ?? "");
-    if (!key || latestByUser.has(key)) continue;
+  for (const row of rows) {
+    const details =
+      row.member_details && typeof row.member_details === "object"
+        ? (row.member_details as Record<string, unknown>)
+        : null;
+    const isPaper =
+      row.status === "paper" || details?.registration_source === "paper";
+    const userId = String(row.user_id ?? "");
+    // Paper registrations have no login. Keep one row per signed-in user,
+    // and keep each paper record on its own.
+    if (!userId && !isPaper) continue;
+    const key = userId || `paper:${row.id}`;
+    if (latestByUser.has(key)) continue;
     latestByUser.set(key, row);
   }
 

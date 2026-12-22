@@ -276,7 +276,7 @@ export function MemberEditForm({
           setMsg(res.error);
           return;
         }
-        setMsg("Paper profile saved. It will attach when this member signs in with WhatsApp.");
+        setMsg("Saved. This member is now on the Paper members list.");
         router.refresh();
         return;
       }

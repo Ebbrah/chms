@@ -68,7 +68,7 @@ export function PaperEntryClient({
       fd.set("offering_number", offeringNumber.trim());
       fd.set("phone", phone.trim());
       const res = await lookupPaperMemberSeed(fd);
-      if ("error" in res && res.error) {
+      if (!("ok" in res)) {
         setLookupMsg(res.error);
         return;
       }

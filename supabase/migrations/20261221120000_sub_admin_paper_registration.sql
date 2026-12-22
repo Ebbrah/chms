@@ -38,15 +38,10 @@ GRANT EXECUTE ON FUNCTION public.user_has_role_key(text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.user_can_enter_paper_members() TO authenticated;
 
 -- Paper members may not have an offering number yet.
+-- Keep UNIQUE (org_id, offering_number): Postgres allows multiple NULLs, and
+-- PostgREST seed upsert uses ON CONFLICT (org_id, offering_number).
 ALTER TABLE public.member_seeds
   ALTER COLUMN offering_number DROP NOT NULL;
-
-ALTER TABLE public.member_seeds
-  DROP CONSTRAINT IF EXISTS member_seeds_org_id_offering_number_key;
-
-CREATE UNIQUE INDEX IF NOT EXISTS idx_member_seeds_org_offering_number_uniq
-  ON public.member_seeds (org_id, offering_number)
-  WHERE offering_number IS NOT NULL AND btrim(offering_number) <> '';
 
 DROP POLICY IF EXISTS member_seeds_select ON public.member_seeds;
 CREATE POLICY member_seeds_select ON public.member_seeds FOR

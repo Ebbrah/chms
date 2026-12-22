@@ -2,13 +2,15 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { getMyRoles } from "@/lib/auth/session";
-import { canFinance, canViewCampaignPledgesNav } from "@/lib/auth/permissions";
+import { canEnterPaperMembers, canFinance, canViewCampaignPledgesNav } from "@/lib/auth/permissions";
+import { isSingleParishDeployment } from "@/lib/deployment";
 import { MembersTable, type MemberRow, type ProfileRow } from "./members-table";
 
 export default async function MembersPage() {
   const supabase = await createClient();
   const roles = await getMyRoles();
   const showPendingLink = canFinance(roles);
+  const showPaperMembersLink = isSingleParishDeployment() && canEnterPaperMembers(roles);
   const showPledge2027Link = canViewCampaignPledgesNav(roles);
   const [{ data: profiles }, { data: members }] = await Promise.all([
     supabase
@@ -40,6 +42,11 @@ export default async function MembersPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Members</h1>
         </div>
         <div className="flex flex-wrap gap-2">
+          {showPaperMembersLink ? (
+            <Button variant="outline" asChild>
+              <Link href="/dashboard/members/paper-members">Paper members</Link>
+            </Button>
+          ) : null}
           {showPendingLink ? (
             <Button variant="outline" asChild>
               <Link href="/dashboard/members/pending-registrations">Pending registrations</Link>

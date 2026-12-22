@@ -710,9 +710,11 @@ async function assertPaperEntryAccess() {
 }
 
 /** Find an uploaded or paper-entered seed by offering number or phone. */
-export async function lookupPaperMemberSeed(formData: FormData) {
+export async function lookupPaperMemberSeed(
+  formData: FormData,
+): Promise<{ error: string } | { ok: true; seed: PaperMemberSeedView | null }> {
   const access = await assertPaperEntryAccess();
-  if ("error" in access) return access;
+  if ("error" in access) return { error: access.error ?? "Unauthorized" };
 
   const offeringNumber = readText(formData, "offering_number");
   const phone = readText(formData, "phone");
@@ -750,6 +752,96 @@ export async function lookupPaperMemberSeed(formData: FormData) {
   }
 
   return { ok: true as const, seed: null };
+}
+
+/**
+ * Paper registration has no login, so the church member row is stored with
+ * user_id null until WhatsApp signup claims it. A signed-in member who already
+ * owns the offering number is left unchanged.
+ */
+async function syncPaperMemberRecord(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  seedId: string,
+  fields: {
+    offeringNumber: string | null;
+    phone: string | null;
+    email: string | null;
+    householdId: string | null;
+    joinDate: string | null;
+    address: string | null;
+    notes: string | null;
+    pastoralNotes: string | null;
+    memberDetails: Record<string, unknown>;
+  },
+): Promise<{ error: string } | { ok: true }> {
+  if (!seedId) return { error: "Could not save this member into the church list." };
+
+  const { data: bySeed, error: seedLookupError } = await supabase
+    .from("members")
+    .select("id, user_id")
+    .eq("org_id", orgId)
+    .eq("member_details->>paper_seed_id", seedId)
+    .limit(1)
+    .maybeSingle();
+  if (seedLookupError) return { error: seedLookupError.message };
+  if (bySeed?.user_id) return { ok: true };
+
+  let targetId = bySeed?.id ?? null;
+  if (!targetId && fields.offeringNumber) {
+    const { data: byNumber, error } = await supabase
+      .from("members")
+      .select("id, user_id")
+      .eq("org_id", orgId)
+      .eq("offering_number", fields.offeringNumber)
+      .limit(1)
+      .maybeSingle();
+    if (error) return { error: error.message };
+    if (byNumber?.user_id) return { ok: true };
+    targetId = byNumber?.id ?? null;
+  }
+
+  const row = {
+    org_id: orgId,
+    household_id: fields.householdId || null,
+    offering_number: fields.offeringNumber,
+    join_date: fields.joinDate || null,
+    email: fields.email,
+    phone: fields.phone,
+    address: fields.address,
+    notes: fields.notes,
+    pastoral_notes: fields.pastoralNotes,
+    status: "paper",
+    member_details: fields.memberDetails,
+  };
+
+  const write = targetId
+    ? await supabase
+        .from("members")
+        .update(row)
+        .eq("id", targetId)
+        .eq("org_id", orgId)
+        .is("user_id", null)
+        .select("id")
+        .maybeSingle()
+    : await supabase
+        .from("members")
+        .insert({ ...row, user_id: null })
+        .select("id")
+        .single();
+
+  if (write.error) {
+    if (write.error.code === "23505") {
+      return {
+        error: `Offering number "${fields.offeringNumber ?? ""}" is already assigned to another member.`,
+      };
+    }
+    return { error: write.error.message };
+  }
+  if (!write.data?.id) {
+    return { error: "Could not save this member into the church list." };
+  }
+  return { ok: true };
 }
 
 /**
@@ -926,6 +1018,8 @@ export async function savePaperMemberRegistration(formData: FormData) {
       });
     }
 
+    nextRaw.registration_source = "paper";
+
     const payload = {
       org_id: orgId,
       offering_number: offeringNumber,
@@ -949,10 +1043,32 @@ export async function savePaperMemberRegistration(formData: FormData) {
       return { error: write.error.message };
     }
 
+    const savedSeedId = String(write.data?.id ?? existing?.id ?? "");
+    const memberDetails = {
+      ...(JSON.parse(JSON.stringify(nextRaw)) as Record<string, unknown>),
+      registration_source: "paper",
+      paper_seed_id: savedSeedId,
+      full_name: fullName,
+    };
+    const synced = await syncPaperMemberRecord(supabase, orgId, savedSeedId, {
+      offeringNumber,
+      phone,
+      email,
+      householdId: household_id,
+      joinDate: join_date,
+      address,
+      notes,
+      pastoralNotes: pastoral_notes,
+      memberDetails,
+    });
+    if ("error" in synced) return synced;
+
     revalidatePath("/dashboard/members/paper-entry");
+    revalidatePath("/dashboard/members/paper-members");
     revalidatePath("/dashboard/members/unregistered-seeds");
+    revalidatePath("/dashboard/members/cards");
     revalidatePath("/dashboard/members");
-    return { ok: true as const, seedId: String(write.data?.id ?? existing?.id ?? "") };
+    return { ok: true as const, seedId: savedSeedId };
   } catch (e) {
     console.error("savePaperMemberRegistration", e);
     return { error: e instanceof Error ? e.message : "Unexpected server error" };

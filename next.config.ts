@@ -13,7 +13,8 @@ const nextConfig: NextConfig = {
   experimental: {
     // Poster/flier uploads send base64 through server actions.
     serverActions: {
-      bodySizeLimit: "4mb",
+      // Seed import sends the parsed congregation list (up to 7,000 rows) through a server action.
+      bodySizeLimit: "12mb",
     },
     optimizePackageImports: ["lucide-react", "date-fns"],
   },
