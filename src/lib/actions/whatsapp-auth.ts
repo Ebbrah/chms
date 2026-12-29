@@ -10,6 +10,7 @@ import {
   type OrgAuthMode,
 } from "@/lib/platform/org-auth-mode";
 import { sendWhatsappOtpMessage } from "@/lib/whatsapp/client";
+import { linkOfferingCardToUser } from "@/lib/auth/link-offering-card";
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -199,17 +200,17 @@ export async function verifyWhatsappAuthOtp(input: {
 
     const email = syntheticEmailForPhone(phoneE164);
     const contactEmail = signup.contactEmail?.trim().toLowerCase() || null;
+    const offeringNumber = signup.offeringNumber?.trim() || "";
 
+    // Do not put offering_number in metadata. The auth trigger links that
+    // number inside the user insert and rolls the account back on any card error.
     const { data: created, error: createErr } = await admin.auth.admin.createUser({
       email,
       email_confirm: true,
-      phone: phoneE164,
-      phone_confirm: true,
       user_metadata: {
         full_name: signup.fullName.trim(),
         phone: phoneE164,
         parish_slug: input.parishSlug.toLowerCase().trim(),
-        offering_number: signup.offeringNumber?.trim() || null,
         contact_email: contactEmail,
         auth_channel: "whatsapp",
       },
@@ -217,6 +218,21 @@ export async function verifyWhatsappAuthOtp(input: {
     if (createErr) return { error: createErr.message };
     userId = created.user?.id ?? null;
     if (!userId) return { error: "Could not create account." };
+
+    if (offeringNumber) {
+      const linked = await linkOfferingCardToUser({
+        userId,
+        orgId: parish.orgId,
+        offeringNumber,
+        fullName: signup.fullName.trim(),
+        phone: phoneE164,
+        email: contactEmail,
+      });
+      if ("error" in linked) {
+        await admin.auth.admin.deleteUser(userId);
+        return { error: linked.error };
+      }
+    }
   }
 
   const session = await establishSessionForUserId(userId);

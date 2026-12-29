@@ -12,19 +12,18 @@ import type { OrgAuthMode } from "@/lib/platform/org-auth-mode";
 import { orgAllowsEmailAuth, orgAllowsWhatsappAuth } from "@/lib/platform/org-auth-mode";
 import { AuthMethodPicker, type AuthMethod } from "@/components/auth/auth-method-picker";
 import { WhatsappOtpAuth } from "@/components/auth/whatsapp-otp-auth";
+import { attachOfferingNumberToRecentUser } from "@/lib/auth/link-offering-card";
 
 type SignupFormProps = {
   parishSlug?: string;
   parishName?: string;
   authMode?: OrgAuthMode;
-  redirectPath?: string;
 };
 
 export function SignupForm({
   parishSlug,
   parishName,
   authMode = "email",
-  redirectPath = "/login",
 }: SignupFormProps) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -78,9 +77,13 @@ export function SignupForm({
       return;
     }
     const redirectTo =
-      typeof window !== "undefined" ? `${window.location.origin}${redirectPath}` : undefined;
+      typeof window !== "undefined"
+        ? `${window.location.origin}/auth/callback?next=/dashboard`
+        : undefined;
     const supabase = createClient();
-    const { error: err } = await supabase.auth.signUp({
+    // offering_number is attached after the auth user exists. Sending it here
+    // makes the signup trigger fail for members who already have a card.
+    const { data, error: err } = await supabase.auth.signUp({
       email,
       password,
       options: {
@@ -88,7 +91,6 @@ export function SignupForm({
         data: {
           full_name: fullName,
           phone: phone.trim() || null,
-          offering_number: offeringNumber || null,
           parish_slug: parishSlug,
         },
       },
@@ -97,6 +99,21 @@ export function SignupForm({
       setLoading(false);
       setError(err.message);
       return;
+    }
+    if (offeringNumber && data.user?.id) {
+      const linked = await attachOfferingNumberToRecentUser({
+        userId: data.user.id,
+        parishSlug,
+        offeringNumber,
+        fullName,
+        phone: phone.trim() || null,
+        email,
+      });
+      if ("error" in linked) {
+        setLoading(false);
+        setError(linked.error);
+        return;
+      }
     }
     setLoading(false);
     form.reset();
@@ -227,7 +244,9 @@ export function SignupForm({
                 Optional contact email for parish records; sign-in uses WhatsApp.
               </p>
             </div>
-            <Button type="submit">Continue with WhatsApp</Button>
+            <Button type="submit" className="bg-[#25D366] text-white hover:bg-[#128C7E]">
+              Continue with WhatsApp
+            </Button>
           </form>
         )
       ) : (
