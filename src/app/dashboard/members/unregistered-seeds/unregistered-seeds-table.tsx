@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { formatAmountTZS } from "@/lib/format/amount";
 import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
+import { RegistrationOriginBadges } from "@/components/members/registration-origin-badge";
 import {
   Table,
   TableBody,
@@ -24,6 +25,8 @@ export type UnregisteredSeedRow = {
   pledge_ahadi: number | null;
   pledge_jengo: number | null;
   pledge_dayosisi: number | null;
+  paper: boolean;
+  selfRegistered: boolean;
 };
 
 function fmtPledge(v: number | null) {
@@ -74,8 +77,8 @@ export function UnregisteredSeedsTable({
             </label>
           ) : (
             <span>
-              {unmatchedRows.length} uploaded {unmatchedRows.length === 1 ? "member" : "members"} not
-              yet registered
+              {unmatchedRows.length} uploaded {unmatchedRows.length === 1 ? "member" : "members"}{" "}
+              not yet paper-entered or self registered
             </span>
           )}
         </div>
@@ -100,6 +103,7 @@ export function UnregisteredSeedsTable({
             <TableRow>
               <TableHead>Offering no.</TableHead>
               <TableHead>Full name</TableHead>
+              <TableHead>Origin</TableHead>
               <TableHead>Gender</TableHead>
               <TableHead>Phone</TableHead>
               <TableHead>{pledgeLabels.ahadi}</TableHead>
@@ -111,7 +115,7 @@ export function UnregisteredSeedsTable({
           <TableBody>
             {filteredRows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={9} className="text-center text-muted-foreground">
+                <TableCell colSpan={10} className="text-center text-muted-foreground">
                   No matching uploaded members.
                 </TableCell>
               </TableRow>
@@ -120,6 +124,13 @@ export function UnregisteredSeedsTable({
                 <TableRow key={seed.id}>
                   <TableCell>{seed.offering_number}</TableCell>
                   <TableCell>{seed.full_name}</TableCell>
+                  <TableCell>
+                    <RegistrationOriginBadges
+                      paper={seed.paper}
+                      selfRegistered={seed.selfRegistered}
+                      showSeedOnly
+                    />
+                  </TableCell>
                   <TableCell>{seed.gender ?? "—"}</TableCell>
                   <TableCell>{seed.phone ?? "—"}</TableCell>
                   <TableCell>{fmtPledge(seed.pledge_ahadi)}</TableCell>

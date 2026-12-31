@@ -13,9 +13,11 @@ import {
   canManageRoles,
   canViewJumuiyaReports,
   canViewCampaignPledgesNav,
+  canViewChairPledgesNav,
   canViewOfferingReportsNav,
   canManageTravelCertificates,
   hasRole,
+  isAdmin,
   isSundayOfferingClerk,
 } from "@/lib/auth/permissions";
 import { isSingleParishDeployment } from "@/lib/deployment";
@@ -29,7 +31,7 @@ import {
 const links: {
   href: string;
   label: string;
-  visible: (r: AppRole[], isSunday: boolean) => boolean;
+  visible: (r: AppRole[], isSunday: boolean, singleParish: boolean) => boolean;
 }[] = [
   { href: "/dashboard", label: "Home", visible: () => true },
   {
@@ -40,18 +42,23 @@ const links: {
   {
     href: "/dashboard/members/paper-entry",
     label: "Paper registration",
-    visible: (r) => isSingleParishDeployment() && canEnterPaperMembers(r),
+    // Sub Admin is single-parish only. Keep their links even if layout forgot to
+    // pass singleParish (that is what hid this menu after the free-numbers copy).
+    visible: (r, _isSunday, singleParish) =>
+      canEnterPaperMembers(r) && (singleParish || hasRole(r, "sub_admin")),
   },
   {
     href: "/dashboard/members/paper-members",
     label: "Paper members",
-    visible: (r) => isSingleParishDeployment() && canEnterPaperMembers(r),
+    visible: (r, _isSunday, singleParish) =>
+      canEnterPaperMembers(r) && (singleParish || hasRole(r, "sub_admin")),
   },
   {
     href: "/dashboard/members/unregistered-seeds",
     label: "Uploaded but not registered",
-    visible: (r) =>
-      isSingleParishDeployment() && canEnterPaperMembers(r) && !canManageMembers(r),
+    // Sub Admin does not get the Members screen. Show this list from the role
+    // itself so a client bundle built without single-parish mode still exposes it.
+    visible: (r) => canEnterPaperMembers(r) && !canManageMembers(r),
   },
   {
     href: "/dashboard/members/pending-registrations",
@@ -59,9 +66,19 @@ const links: {
     visible: (r) => canFinance(r),
   },
   {
+    href: "/dashboard/members/free-offering-numbers",
+    label: "Free offering numbers",
+    visible: (r, _isSunday, singleParish) => singleParish && isAdmin(r),
+  },
+  {
     href: "/dashboard/members/pledges-2027",
     label: "2027 pledges",
     visible: (r) => canViewCampaignPledgesNav(r),
+  },
+  {
+    href: "/dashboard/pledges/chairs",
+    label: "Chair pledges (Viti)",
+    visible: (r, _isSunday, singleParish) => !singleParish && canViewChairPledgesNav(r),
   },
   {
     href: "/dashboard/offerings",
@@ -196,9 +213,16 @@ function isActivePath(pathname: string, href: string) {
 export function DashboardNav({
   roles,
   horizontal,
+  singleParish,
 }: {
   roles: AppRole[];
   horizontal?: boolean;
+  /**
+   * Runtime flag from the server layout (DEPLOYMENT_MODE on the VM).
+   * Do not default this to false: a partial file copy that updates nav but not
+   * layout would hide Paper registration on the single-parish app.
+   */
+  singleParish?: boolean;
 }) {
   const pathname = usePathname();
   const isSundayInChurchTz =
@@ -206,6 +230,7 @@ export function DashboardNav({
       timeZone: getChurchTimeZone(),
       weekday: "long",
     }).format(new Date()) === "Sunday";
+  const isSingleParish = singleParish ?? isSingleParishDeployment();
 
   return (
     <nav
@@ -215,7 +240,7 @@ export function DashboardNav({
       )}
     >
       {links
-        .filter((l) => l.visible(roles, isSundayInChurchTz))
+        .filter((l) => l.visible(roles, isSundayInChurchTz, isSingleParish))
         .map((l) => {
           const isWhatsapp = l.href === "/dashboard/settings/whatsapp";
           const active = isActivePath(pathname, l.href);

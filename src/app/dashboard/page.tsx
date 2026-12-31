@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { getMyRoles } from "@/lib/auth/session";
@@ -17,7 +19,8 @@ import {
 } from "@/components/ui/table";
 import { formatAmountTZS } from "@/lib/format/amount";
 import { toDisplayCaps } from "@/lib/format/name";
-import { canPastoral, hasRole } from "@/lib/auth/permissions";
+import { canEnterPaperMembers, canFinance, canPastoral, hasRole } from "@/lib/auth/permissions";
+import type { AppRole } from "@/lib/auth/roles";
 import { CongregationNotesCard } from "./congregation-notes-card";
 import { loadChairProfileForHousehold, loadEldersForHousehold } from "@/lib/members/household-leaders";
 import { loadMemberYearlyPledgeTotals, type PledgeBucketTotals } from "@/lib/members/pledge-totals";
@@ -35,17 +38,67 @@ import { RegistrationProcessingNotice } from "@/components/members/registration-
 import { DashboardAvatarUploader } from "./dashboard-avatar-uploader";
 import { Pledge2027Dialog } from "./pledge-2027-dialog";
 import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
+import { userCanAccessChairPledges } from "@/lib/auth/chair-pledges";
+import { CHAIR_PLEDGE_TITLE } from "@/lib/pledges/chair-pledges";
+
+/** Sub Admin has no Members screen, so the upload list has to live on Home. */
+function SubAdminUnregisteredCard({ roles }: { roles: AppRole[] }) {
+  if (!canEnterPaperMembers(roles) || canFinance(roles)) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Uploaded but not registered</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-muted-foreground">
+          People from the uploaded file who do not have a login yet.
+        </p>
+        <Button asChild>
+          <Link href="/dashboard/members/unregistered-seeds">Open list</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ChairPledgesAdminCard({
+  canAccess,
+  canUpload,
+}: {
+  canAccess: boolean;
+  canUpload: boolean;
+}) {
+  if (!canAccess) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{CHAIR_PLEDGE_TITLE}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-muted-foreground">
+          {canUpload
+            ? "Upload the chairs (viti) Excel file, record later payments, and preview seed rows."
+            : "Record later payments against uploaded chair pledges and preview seed rows."}
+        </p>
+        <Button asChild>
+          <Link href="/dashboard/pledges/chairs">{canUpload ? "Upload Excel" : "Open chair pledges"}</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default async function DashboardHomePage({
   searchParams,
 }: {
   searchParams: Promise<{ registration?: string }>;
 }) {
-  const [{ registration }, roles, memberContext, supabase] = await Promise.all([
+  const [{ registration }, roles, memberContext, supabase, chairAccess] = await Promise.all([
     searchParams,
     getMyRoles(),
     loadSignedInMemberContext(),
     createClient(),
+    userCanAccessChairPledges(),
   ]);
 
   const profile = memberContext?.profile ?? null;
@@ -102,6 +155,8 @@ export default async function DashboardHomePage({
             )}
           </CardContent>
         </Card>
+        <SubAdminUnregisteredCard roles={roles} />
+        <ChairPledgesAdminCard canAccess={chairAccess.allowed} canUpload={chairAccess.canUpload} />
       </div>
     );
   }
@@ -263,6 +318,7 @@ export default async function DashboardHomePage({
           )}
         </CardContent>
       </Card>
+      <SubAdminUnregisteredCard roles={roles} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>

@@ -96,6 +96,20 @@ export function canViewCampaignPledgesNav(roles: AppRole[]) {
   return canFinance(roles) || hasRole(roles, "committee_head");
 }
 
+/** Excel upload for chair (viti) pledges — parish admin only, multi-parish app. */
+export function canUploadChairPledges(roles: AppRole[]) {
+  return isAdmin(roles);
+}
+
+/**
+ * Chair pledge payments / preview on the multi-parish app: admin, treasurer, and
+ * Planning committee head (the Planning assignment is checked on the server).
+ * The single-parish app never shows this nav item.
+ */
+export function canViewChairPledgesNav(roles: AppRole[]) {
+  return canFinance(roles) || hasRole(roles, "committee_head");
+}
+
 export function canApproveOfferingBatch(roles: AppRole[]) {
   return hasRole(roles, "treasurer") || isAdmin(roles);
 }

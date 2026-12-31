@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { Button } from "@/components/ui/button";
 import { getMyRoles } from "@/lib/auth/session";
-import { canEnterPaperMembers, canFinance, canViewCampaignPledgesNav } from "@/lib/auth/permissions";
+import { canEnterPaperMembers, canFinance, canViewCampaignPledgesNav, isAdmin } from "@/lib/auth/permissions";
 import { isSingleParishDeployment } from "@/lib/deployment";
 import { MembersTable, type MemberRow, type ProfileRow } from "./members-table";
 
@@ -17,6 +17,7 @@ export default async function MembersPage() {
   const supabase = await createClient();
   const showPendingLink = canFinance(roles);
   const showPaperMembersLink = isSingleParishDeployment() && canEnterPaperMembers(roles);
+  const showFreeNumbersLink = isSingleParishDeployment() && isAdmin(roles);
   const showPledge2027Link = canViewCampaignPledgesNav(roles);
   const [{ data: profiles }, { data: members }] = await Promise.all([
     supabase
@@ -25,7 +26,7 @@ export default async function MembersPage() {
       .order("created_at", { ascending: false }),
     supabase
       .from("members")
-      .select("id, user_id, email, phone, offering_number, status")
+      .select("id, user_id, email, phone, offering_number, status, member_details")
       .order("created_at", { ascending: false }),
   ]);
 
@@ -56,6 +57,11 @@ export default async function MembersPage() {
           {showPendingLink ? (
             <Button variant="outline" asChild>
               <Link href="/dashboard/members/pending-registrations">Pending registrations</Link>
+            </Button>
+          ) : null}
+          {showFreeNumbersLink ? (
+            <Button variant="outline" asChild>
+              <Link href="/dashboard/members/free-offering-numbers">Free offering numbers</Link>
             </Button>
           ) : null}
           {showPledge2027Link ? (

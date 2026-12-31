@@ -37,8 +37,9 @@ export default async function PaperMemberEntryPage({
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Paper registration</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Enter member profiles from paper forms without creating a login. When the member later
-            signs in with WhatsApp, this profile is used so they do not fill the form again.
+            Enter member profiles from paper forms without creating a login. If you leave offering
+            number blank, the member appears on Pending registrations so finance can assign a number.
+            When they later sign in with WhatsApp, this profile is reused.
           </p>
         </div>
         <Button variant="outline" asChild>

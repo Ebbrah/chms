@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toDisplayCaps } from "@/lib/format/name";
 import { LoadSeedButton } from "./seed-load-button";
+import { RegistrationOriginBadges } from "@/components/members/registration-origin-badge";
+import { isPaperMemberRow } from "@/lib/members/registration-origin";
 import {
   Table,
   TableBody,
@@ -29,6 +31,7 @@ type MemberRow = {
   phone: string | null;
   offering_number: string | null;
   status: string | null;
+  member_details?: unknown;
 };
 
 export type { ProfileRow, MemberRow };
@@ -77,6 +80,7 @@ export function MembersTable({
               <TableHead>Email</TableHead>
               <TableHead>Phone</TableHead>
               <TableHead>Offering no.</TableHead>
+              <TableHead>Origin</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
@@ -84,7 +88,7 @@ export function MembersTable({
           <TableBody>
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-center text-muted-foreground">
+                <TableCell colSpan={7} className="text-center text-muted-foreground">
                   No results.
                 </TableCell>
               </TableRow>
@@ -92,6 +96,7 @@ export function MembersTable({
               filtered.map((p) => {
                 const m = membersByUser[p.id];
                 const detailHref = `/dashboard/members/${p.id}/details`;
+                const paper = m ? isPaperMemberRow(m) : false;
                 return (
                   <TableRow key={p.id}>
                     <TableCell>
@@ -113,6 +118,9 @@ export function MembersTable({
                       <Link href={detailHref} className="block w-full">
                         {m?.offering_number ?? "Not assigned"}
                       </Link>
+                    </TableCell>
+                    <TableCell>
+                      <RegistrationOriginBadges paper={paper} selfRegistered />
                     </TableCell>
                     <TableCell>
                       <Link href={detailHref} className="block w-full">

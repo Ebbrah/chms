@@ -1,9 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toDisplayCaps } from "@/lib/format/name";
+import { RegistrationOriginBadges } from "@/components/members/registration-origin-badge";
 import {
   Table,
   TableBody,
@@ -15,12 +17,15 @@ import {
 
 export type PaperMemberRow = {
   id: string;
+  seedId: string;
   fullName: string;
   phone: string;
   offeringNumber: string;
   gender: string;
   householdName: string;
   updatedAt: string;
+  paper: boolean;
+  selfRegistered: boolean;
 };
 
 export function PaperMembersTable({ rows }: { rows: PaperMemberRow[] }) {
@@ -65,17 +70,19 @@ export function PaperMembersTable({ rows }: { rows: PaperMemberRow[] }) {
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
+              <TableHead>Origin</TableHead>
               <TableHead>Phone</TableHead>
               <TableHead>Offering no.</TableHead>
               <TableHead>Gender</TableHead>
               <TableHead>Jumuiya</TableHead>
               <TableHead>Saved</TableHead>
+              <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="text-center text-muted-foreground">
+                <TableCell colSpan={8} className="text-center text-muted-foreground">
                   No paper registrations yet.
                 </TableCell>
               </TableRow>
@@ -83,11 +90,24 @@ export function PaperMembersTable({ rows }: { rows: PaperMemberRow[] }) {
               filtered.map((row) => (
                 <TableRow key={row.id}>
                   <TableCell>{toDisplayCaps(row.fullName) || "—"}</TableCell>
+                  <TableCell>
+                    <RegistrationOriginBadges
+                      paper={row.paper}
+                      selfRegistered={row.selfRegistered}
+                    />
+                  </TableCell>
                   <TableCell>{row.phone || "—"}</TableCell>
                   <TableCell>{row.offeringNumber || "Not assigned"}</TableCell>
                   <TableCell>{row.gender || "—"}</TableCell>
                   <TableCell>{row.householdName || "—"}</TableCell>
                   <TableCell>{row.updatedAt || "—"}</TableCell>
+                  <TableCell className="text-right">
+                    {row.seedId ? (
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/dashboard/members/paper-entry?seed=${row.seedId}`}>Edit</Link>
+                      </Button>
+                    ) : null}
+                  </TableCell>
                 </TableRow>
               ))
             )}

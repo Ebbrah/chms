@@ -288,6 +288,8 @@ export async function approvePendingMemberRegistration(memberId: string) {
 
   revalidatePath("/dashboard/members/pending-registrations");
   revalidatePath("/dashboard/members");
+  revalidatePath("/dashboard/members/paper-members");
+  revalidatePath("/dashboard/members/unregistered-seeds");
   revalidatePath("/dashboard");
   return { ok: true, offeringNumber: String(offeringNumber ?? "") };
 }
@@ -1094,6 +1096,7 @@ export async function savePaperMemberRegistration(formData: FormData) {
 
     revalidatePath("/dashboard/members/paper-entry");
     revalidatePath("/dashboard/members/paper-members");
+    revalidatePath("/dashboard/members/pending-registrations");
     revalidatePath("/dashboard/members/unregistered-seeds");
     if (savedSeedId) revalidatePath(`/dashboard/members/unregistered-seeds/${savedSeedId}`);
     revalidatePath("/dashboard/members/pledges-2027");

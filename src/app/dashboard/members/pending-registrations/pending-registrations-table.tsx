@@ -18,6 +18,8 @@ import {
 export type PendingRegistrationRow = {
   id: string;
   userId: string;
+  seedId: string;
+  source: "online" | "paper";
   fullName: string;
   email: string;
   phone: string;
@@ -30,7 +32,12 @@ export function PendingRegistrationsTable({ rows }: { rows: PendingRegistrationR
   const [busyId, setBusyId] = useState<string | null>(null);
 
   async function onApprove(memberId: string) {
-    if (!confirm("Approve this registration and assign the next offering number?")) return;
+    if (
+      !confirm(
+        "Approve this registration and assign an offering number? A queued free number is used first when one is available.",
+      )
+    )
+      return;
     setMsg(null);
     setBusyId(memberId);
     const res = await approvePendingMemberRegistration(memberId);
@@ -61,6 +68,7 @@ export function PendingRegistrationsTable({ rows }: { rows: PendingRegistrationR
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
+              <TableHead>Source</TableHead>
               <TableHead>Email</TableHead>
               <TableHead>Phone</TableHead>
               <TableHead>Submitted</TableHead>
@@ -71,14 +79,21 @@ export function PendingRegistrationsTable({ rows }: { rows: PendingRegistrationR
             {rows.map((row) => (
               <TableRow key={row.id}>
                 <TableCell>{row.fullName || "—"}</TableCell>
+                <TableCell>{row.source === "paper" ? "Paper" : "Online"}</TableCell>
                 <TableCell>{row.email || "—"}</TableCell>
                 <TableCell>{row.phone || "—"}</TableCell>
                 <TableCell>{row.createdAt ? new Date(row.createdAt).toLocaleDateString() : "—"}</TableCell>
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-2">
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href={`/dashboard/members/${row.userId}`}>Review</Link>
-                    </Button>
+                    {row.userId ? (
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/dashboard/members/${row.userId}`}>Review</Link>
+                      </Button>
+                    ) : row.seedId ? (
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/dashboard/members/paper-entry?seed=${row.seedId}`}>Review</Link>
+                      </Button>
+                    ) : null}
                     <ActionButton
                       size="sm"
                       loading={busyId === row.id}
