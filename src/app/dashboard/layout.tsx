@@ -3,7 +3,9 @@ import { redirect } from "next/navigation";
 import { DashboardHeader } from "@/components/layout/dashboard-header";
 import { DashboardNav } from "@/components/layout/dashboard-nav";
 import { RegistrationStatusBanner } from "@/components/members/registration-status-banner";
+import { Pledge2027Banner } from "./pledge-2027-banner";
 import { getMyRoles, getSessionUser } from "@/lib/auth/session";
+import { isSingleParishDeployment } from "@/lib/deployment";
 import { getCurrentParishBranding } from "@/lib/platform/parish-branding";
 import type { AppRole } from "@/lib/auth/roles";
 import { Separator } from "@/components/ui/separator";
@@ -31,6 +33,7 @@ export default async function DashboardLayout({
 
   const roles = rolesResult;
   const brandLabel = parish?.displayName ?? "Ebenezer";
+  const singleParish = isSingleParishDeployment();
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
@@ -42,7 +45,7 @@ export default async function DashboardLayout({
           </Link>
         </div>
         <div className="h-[calc(100vh-3.5rem)] overflow-y-auto">
-          <DashboardNav roles={roles} />
+          <DashboardNav roles={roles} singleParish={singleParish} />
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -53,12 +56,13 @@ export default async function DashboardLayout({
           </Link>
           <Separator orientation="vertical" className="h-6" />
           <div className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap">
-            <DashboardNav roles={roles} horizontal />
+            <DashboardNav roles={roles} horizontal singleParish={singleParish} />
           </div>
         </div>
         <DashboardHeader />
         <main className="flex-1 p-4 md:p-6">
           <RegistrationStatusBanner />
+          <Pledge2027Banner />
           {children}
         </main>
       </div>
