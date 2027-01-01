@@ -8,6 +8,7 @@ import { toDisplayCaps } from "@/lib/format/name";
 import { LoadSeedButton } from "./seed-load-button";
 import { RegistrationOriginBadges } from "@/components/members/registration-origin-badge";
 import { isPaperMemberRow } from "@/lib/members/registration-origin";
+import { isSingleParishDeployment } from "@/lib/deployment";
 import {
   Table,
   TableBody,
@@ -44,6 +45,7 @@ export function MembersTable({
   membersByUser: Record<string, MemberRow | undefined>;
 }) {
   const [q, setQ] = useState("");
+  const showOrigin = isSingleParishDeployment();
 
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -80,7 +82,7 @@ export function MembersTable({
               <TableHead>Email</TableHead>
               <TableHead>Phone</TableHead>
               <TableHead>Offering no.</TableHead>
-              <TableHead>Origin</TableHead>
+              {showOrigin ? <TableHead>Origin</TableHead> : null}
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
@@ -88,7 +90,7 @@ export function MembersTable({
           <TableBody>
             {filtered.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="text-center text-muted-foreground">
+                <TableCell colSpan={showOrigin ? 7 : 6} className="text-center text-muted-foreground">
                   No results.
                 </TableCell>
               </TableRow>
@@ -119,9 +121,14 @@ export function MembersTable({
                         {m?.offering_number ?? "Not assigned"}
                       </Link>
                     </TableCell>
-                    <TableCell>
-                      <RegistrationOriginBadges paper={paper} selfRegistered />
-                    </TableCell>
+                    {showOrigin ? (
+                      <TableCell>
+                        <RegistrationOriginBadges
+                          paper={paper}
+                          selfRegistered={Boolean(m?.user_id)}
+                        />
+                      </TableCell>
+                    ) : null}
                     <TableCell>
                       <Link href={detailHref} className="block w-full">
                         {m?.status ?? "pending_profile"}

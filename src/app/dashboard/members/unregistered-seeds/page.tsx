@@ -150,9 +150,12 @@ export default async function UnregisteredSeedsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Uploaded but not registered</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Default list is offering numbers that are still only in the uploaded file. Green badges
-            mark paper entry or WhatsApp/self registration. Pledge columns show{" "}
-            {PLEDGE_CAMPAIGN_YEAR} amounts from paper registration when those were saved.
+            Default list is offering numbers that are still only in the uploaded file.
+            {isSingleParishDeployment()
+              ? " Green badges mark paper entry or WhatsApp/self registration."
+              : null}{" "}
+            Pledge columns show {PLEDGE_CAMPAIGN_YEAR} amounts from paper registration when those
+            were saved.
           </p>
           {loadError ? <p className="mt-2 text-sm text-destructive">{loadError}</p> : null}
         </div>

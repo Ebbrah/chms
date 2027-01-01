@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { usePathname } from "next/navigation";
+import { ProcessingOverlay } from "@/components/layout/processing-overlay";
 
 type NavProgressContextValue = {
   startNavigation: (href: string) => void;
@@ -75,6 +76,7 @@ export function NavigationProgressProvider({ children }: { children: React.React
           />
         </div>
       ) : null}
+      {pendingHref ? <ProcessingOverlay /> : null}
       {children}
     </NavProgressContext.Provider>
   );

@@ -1,5 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { isSingleParishDeployment } from "@/lib/deployment";
 
 const greenBadgeClass =
   "border-transparent bg-emerald-600 text-white shadow-none hover:bg-emerald-600";
@@ -14,6 +15,9 @@ export function RegistrationOriginBadges({
   /** Neutral badge for Excel rows that were never paper-entered or signed up. */
   showSeedOnly?: boolean;
 }) {
+  // Paper / self-registered green badges are a Kijitonyama (single-parish) list aid.
+  if (!isSingleParishDeployment()) return null;
+
   if (!paper && !selfRegistered) {
     if (!showSeedOnly) return <span className="text-muted-foreground">—</span>;
     return (

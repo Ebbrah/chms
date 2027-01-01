@@ -19,7 +19,13 @@ import {
 } from "@/components/ui/table";
 import { formatAmountTZS } from "@/lib/format/amount";
 import { toDisplayCaps } from "@/lib/format/name";
-import { canEnterPaperMembers, canFinance, canPastoral, hasRole } from "@/lib/auth/permissions";
+import {
+  canEnterPaperMembers,
+  canFinance,
+  canPastoral,
+  canViewCampaignPledgesNav,
+  hasRole,
+} from "@/lib/auth/permissions";
 import type { AppRole } from "@/lib/auth/roles";
 import { CongregationNotesCard } from "./congregation-notes-card";
 import { loadChairProfileForHousehold, loadEldersForHousehold } from "@/lib/members/household-leaders";
@@ -55,6 +61,25 @@ function SubAdminUnregisteredCard({ roles }: { roles: AppRole[] }) {
         </p>
         <Button asChild>
           <Link href="/dashboard/members/unregistered-seeds">Open list</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+function CampaignPledgesAdminCard({ canAccess }: { canAccess: boolean }) {
+  if (!canAccess) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>2027 pledges</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-muted-foreground">
+          Members who have submitted Ahadi, Jengo, and Maendeleo ya Dayosisi for {PLEDGE_CAMPAIGN_YEAR}.
+        </p>
+        <Button asChild>
+          <Link href="/dashboard/members/pledges-2027">Open 2027 pledges</Link>
         </Button>
       </CardContent>
     </Card>
@@ -156,6 +181,7 @@ export default async function DashboardHomePage({
           </CardContent>
         </Card>
         <SubAdminUnregisteredCard roles={roles} />
+        <CampaignPledgesAdminCard canAccess={canViewCampaignPledgesNav(roles)} />
         <ChairPledgesAdminCard canAccess={chairAccess.allowed} canUpload={chairAccess.canUpload} />
       </div>
     );
@@ -319,6 +345,8 @@ export default async function DashboardHomePage({
         </CardContent>
       </Card>
       <SubAdminUnregisteredCard roles={roles} />
+      <CampaignPledgesAdminCard canAccess={canViewCampaignPledgesNav(roles)} />
+      <ChairPledgesAdminCard canAccess={chairAccess.allowed} canUpload={chairAccess.canUpload} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>

@@ -27,6 +27,7 @@ import {
   whatsappNavLinkActiveClassName,
   whatsappNavLinkClassName,
 } from "@/components/whatsapp/whatsapp-brand";
+import { useNavProgress } from "@/components/layout/navigation-progress";
 
 const links: {
   href: string;
@@ -73,6 +74,8 @@ const links: {
   {
     href: "/dashboard/members/pledges-2027",
     label: "2027 pledges",
+    // Parish-wide campaign list — keep on both the cloud (multi-parish) app
+    // and the on-prem parish. Do not gate on singleParish.
     visible: (r) => canViewCampaignPledgesNav(r),
   },
   {
@@ -205,9 +208,17 @@ const links: {
   },
 ];
 
-function isActivePath(pathname: string, href: string) {
+function isActivePath(pathname: string, href: string, allHrefs: string[]) {
   if (href === "/dashboard") return pathname === href;
-  return pathname === href || pathname.startsWith(`${href}/`);
+  if (pathname === href) return true;
+  if (!pathname.startsWith(`${href}/`)) return false;
+  // Prefer the more specific nav item (e.g. 2027 pledges over Members).
+  return !allHrefs.some(
+    (other) =>
+      other !== href &&
+      other.startsWith(`${href}/`) &&
+      (pathname === other || pathname.startsWith(`${other}/`)),
+  );
 }
 
 export function DashboardNav({
@@ -225,12 +236,17 @@ export function DashboardNav({
   singleParish?: boolean;
 }) {
   const pathname = usePathname();
+  const { startNavigation } = useNavProgress();
   const isSundayInChurchTz =
     new Intl.DateTimeFormat("en-US", {
       timeZone: getChurchTimeZone(),
       weekday: "long",
     }).format(new Date()) === "Sunday";
   const isSingleParish = singleParish ?? isSingleParishDeployment();
+  const visibleLinks = links.filter((l) =>
+    l.visible(roles, isSundayInChurchTz, isSingleParish),
+  );
+  const visibleHrefs = visibleLinks.map((l) => l.href);
 
   return (
     <nav
@@ -239,34 +255,45 @@ export function DashboardNav({
         horizontal ? "flex-row flex-nowrap" : "flex-col",
       )}
     >
-      {links
-        .filter((l) => l.visible(roles, isSundayInChurchTz, isSingleParish))
-        .map((l) => {
-          const isWhatsapp = l.href === "/dashboard/settings/whatsapp";
-          const active = isActivePath(pathname, l.href);
-          return (
-            <Link
-              key={l.href}
-              href={l.href}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                horizontal && "shrink-0 whitespace-nowrap",
-                isWhatsapp
-                  ? cn(
-                      whatsappNavLinkClassName,
-                      active && whatsappNavLinkActiveClassName,
-                    )
-                  : cn(
-                      "hover:bg-accent hover:text-accent-foreground",
-                      active && "bg-accent text-accent-foreground",
-                    ),
-              )}
-            >
-              {isWhatsapp ? <WhatsappIcon size={16} title="" /> : null}
-              {l.label}
-            </Link>
-          );
-        })}
+      {visibleLinks.map((l) => {
+        const isWhatsapp = l.href === "/dashboard/settings/whatsapp";
+        const active = isActivePath(pathname, l.href, visibleHrefs);
+        return (
+          <Link
+            key={l.href}
+            href={l.href}
+            onClick={(event) => {
+              if (
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey ||
+                event.button !== 0
+              ) {
+                return;
+              }
+              if (pathname === l.href) return;
+              startNavigation(l.href);
+            }}
+            className={cn(
+              "inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+              horizontal && "shrink-0 whitespace-nowrap",
+              isWhatsapp
+                ? cn(
+                    whatsappNavLinkClassName,
+                    active && whatsappNavLinkActiveClassName,
+                  )
+                : cn(
+                    "hover:bg-accent hover:text-accent-foreground",
+                    active && "bg-accent text-accent-foreground",
+                  ),
+            )}
+          >
+            {isWhatsapp ? <WhatsappIcon size={16} title="" /> : null}
+            {l.label}
+          </Link>
+        );
+      })}
     </nav>
   );
 }

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { formatAmountTZS } from "@/lib/format/amount";
 import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 import { RegistrationOriginBadges } from "@/components/members/registration-origin-badge";
+import { isSingleParishDeployment } from "@/lib/deployment";
 import {
   Table,
   TableBody,
@@ -47,6 +48,7 @@ export function UnregisteredSeedsTable({
   allowShowAll?: boolean;
 }) {
   const pledgeLabels = envelopePledgeLabels();
+  const showOrigin = isSingleParishDeployment();
   const [query, setQuery] = useState("");
   const [showAll, setShowAll] = useState(false);
   const activeRows = showAll ? allRows : unmatchedRows;
@@ -103,7 +105,7 @@ export function UnregisteredSeedsTable({
             <TableRow>
               <TableHead>Offering no.</TableHead>
               <TableHead>Full name</TableHead>
-              <TableHead>Origin</TableHead>
+              {showOrigin ? <TableHead>Origin</TableHead> : null}
               <TableHead>Gender</TableHead>
               <TableHead>Phone</TableHead>
               <TableHead>{pledgeLabels.ahadi}</TableHead>
@@ -115,7 +117,7 @@ export function UnregisteredSeedsTable({
           <TableBody>
             {filteredRows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={10} className="text-center text-muted-foreground">
+                <TableCell colSpan={showOrigin ? 9 : 8} className="text-center text-muted-foreground">
                   No matching uploaded members.
                 </TableCell>
               </TableRow>
@@ -124,13 +126,15 @@ export function UnregisteredSeedsTable({
                 <TableRow key={seed.id}>
                   <TableCell>{seed.offering_number}</TableCell>
                   <TableCell>{seed.full_name}</TableCell>
-                  <TableCell>
-                    <RegistrationOriginBadges
-                      paper={seed.paper}
-                      selfRegistered={seed.selfRegistered}
-                      showSeedOnly
-                    />
-                  </TableCell>
+                  {showOrigin ? (
+                    <TableCell>
+                      <RegistrationOriginBadges
+                        paper={seed.paper}
+                        selfRegistered={seed.selfRegistered}
+                        showSeedOnly
+                      />
+                    </TableCell>
+                  ) : null}
                   <TableCell>{seed.gender ?? "—"}</TableCell>
                   <TableCell>{seed.phone ?? "—"}</TableCell>
                   <TableCell>{fmtPledge(seed.pledge_ahadi)}</TableCell>
