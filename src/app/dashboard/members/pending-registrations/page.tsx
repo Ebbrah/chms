@@ -15,8 +15,8 @@ export default async function PendingRegistrationsPage() {
   const supabase = await createClient();
   const { data: pendingMembers } = await supabase
     .from("members")
-    .select("id, user_id, email, phone, created_at, member_details")
-    .eq("status", "pending_offering_number")
+    .select("id, user_id, email, phone, created_at, member_details, status")
+    .in("status", ["pending_offering_number", "paper"])
     .is("offering_number", null)
     .order("created_at", { ascending: false });
 
@@ -38,6 +38,8 @@ export default async function PendingRegistrationsPage() {
     return {
       id: String(m.id),
       userId,
+      seedId: String(details.paper_seed_id ?? "").trim(),
+      source: userId ? "online" : "paper",
       fullName: String(details.full_name ?? profile?.full_name ?? ""),
       email: String(m.email ?? profile?.email ?? ""),
       phone: String(m.phone ?? ""),
@@ -51,7 +53,8 @@ export default async function PendingRegistrationsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Pending registrations</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            New members who registered without an offering number. Approve to assign the next number automatically.
+            Online sign-ups and paper registrations that still need an offering number. Approve to assign a
+            queued free number if one exists, otherwise the next number after the last issued.
           </p>
         </div>
         <Button variant="outline" asChild>

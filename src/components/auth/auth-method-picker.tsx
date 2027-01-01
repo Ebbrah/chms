@@ -4,6 +4,8 @@ import type { OrgAuthMode } from "@/lib/platform/org-auth-mode";
 import { orgAllowsEmailAuth, orgAllowsWhatsappAuth } from "@/lib/platform/org-auth-mode";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { whatsappButtonClassName } from "@/components/whatsapp/whatsapp-brand";
+import { WhatsappIcon } from "@/components/whatsapp/whatsapp-icon";
 
 export type AuthMethod = "email" | "whatsapp";
 
@@ -42,9 +44,14 @@ export function AuthMethodPicker({
           type="button"
           variant={value === "whatsapp" ? "default" : "ghost"}
           size="sm"
-          className="flex-1"
+          className={cn(
+            "flex-1",
+            value === "whatsapp" && whatsappButtonClassName,
+            value !== "whatsapp" && "text-[#128C7E] hover:bg-[#25D366]/10 hover:text-[#075E54]",
+          )}
           onClick={() => onChange("whatsapp")}
         >
+          <WhatsappIcon size={16} title="" />
           WhatsApp
         </Button>
       ) : null}

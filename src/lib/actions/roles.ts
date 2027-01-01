@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { AppRole } from "@/lib/auth/roles";
 import { APP_ROLES } from "@/lib/auth/roles";
+import { isSingleParishDeployment } from "@/lib/deployment";
 
 export async function setUserRole(formData: FormData) {
   const supabase = await createClient();
@@ -11,6 +12,10 @@ export async function setUserRole(formData: FormData) {
   const role = String(formData.get("role") || "") as AppRole;
   if (!userId || !APP_ROLES.includes(role)) {
     return { error: "Invalid input" };
+  }
+  // Sub Admin exists for the Kijitonyama install only.
+  if (role === "sub_admin" && !isSingleParishDeployment()) {
+    return { error: "Sub Admin is only available on the single-parish app." };
   }
 
   const { data: profile } = await supabase

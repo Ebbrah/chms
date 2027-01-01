@@ -1,0 +1,18 @@
+# VM .36 — Supabase Kong only (public API hostname).
+# Install: sudo cp deploy/Caddyfile.api-only /etc/caddy/Caddyfile
+#
+# DNS: A record api.chms → public IP of .36
+# Kong must listen on 127.0.0.1:8000 (Docker publish in compose).
+
+{
+	# email you@lutherankijitonyama.org
+}
+
+api.chms.lutherankijitonyama.org {
+	encode gzip zstd
+	reverse_proxy 127.0.0.1:8000 {
+		header_up Host {host}
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-Host {host}
+	}
+}

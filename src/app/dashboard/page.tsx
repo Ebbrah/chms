@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { getMyRoles } from "@/lib/auth/session";
@@ -17,14 +19,100 @@ import {
 } from "@/components/ui/table";
 import { formatAmountTZS } from "@/lib/format/amount";
 import { toDisplayCaps } from "@/lib/format/name";
-import { canPastoral, hasRole } from "@/lib/auth/permissions";
+import {
+  canEnterPaperMembers,
+  canFinance,
+  canPastoral,
+  canViewCampaignPledgesNav,
+  hasRole,
+} from "@/lib/auth/permissions";
+import type { AppRole } from "@/lib/auth/roles";
 import { CongregationNotesCard } from "./congregation-notes-card";
 import { loadChairProfileForHousehold, loadEldersForHousehold } from "@/lib/members/household-leaders";
-import { loadMemberYearlyPledgeTotals } from "@/lib/members/pledge-totals";
+import { loadMemberYearlyPledgeTotals, type PledgeBucketTotals } from "@/lib/members/pledge-totals";
 import { sanitizeMemberDetailsForDisplay } from "@/lib/members/sanitize-member-details";
+import {
+  hasSubmittedPledgeYear,
+  isBeforePledgeCampaignYear,
+  PLEDGE_CAMPAIGN_YEAR,
+  PLEDGE_HISTORY_YEAR,
+  readDisplayedCampaignPledges,
+  readDisplayedHistoryPledges,
+} from "@/lib/members/annual-pledges";
+import { resolveMemberPledgeDetails } from "@/lib/actions/annual-pledges";
 import { RegistrationProcessingNotice } from "@/components/members/registration-processing-notice";
 import { DashboardAvatarUploader } from "./dashboard-avatar-uploader";
+import { Pledge2027Dialog } from "./pledge-2027-dialog";
+import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
+import { userCanAccessChairPledges } from "@/lib/auth/chair-pledges";
+import { CHAIR_PLEDGE_TITLE } from "@/lib/pledges/chair-pledges";
 import { isSingleParishDeployment } from "@/lib/deployment";
+
+/** Sub Admin has no Members screen, so the upload list has to live on Home. */
+function SubAdminUnregisteredCard({ roles }: { roles: AppRole[] }) {
+  if (!canEnterPaperMembers(roles) || canFinance(roles)) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Uploaded but not registered</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-muted-foreground">
+          People from the uploaded file who do not have a login yet.
+        </p>
+        <Button asChild>
+          <Link href="/dashboard/members/unregistered-seeds">Open list</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+function CampaignPledgesAdminCard({ canAccess }: { canAccess: boolean }) {
+  if (!canAccess) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>2027 pledges</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-muted-foreground">
+          Members who have submitted Ahadi, Jengo, and Maendeleo ya Dayosisi for {PLEDGE_CAMPAIGN_YEAR}.
+        </p>
+        <Button asChild>
+          <Link href="/dashboard/members/pledges-2027">Open 2027 pledges</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ChairPledgesAdminCard({
+  canAccess,
+  canUpload,
+}: {
+  canAccess: boolean;
+  canUpload: boolean;
+}) {
+  if (!canAccess) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{CHAIR_PLEDGE_TITLE}</CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-muted-foreground">
+          {canUpload
+            ? "Upload the chairs (viti) Excel file, record later payments, and preview seed rows."
+            : "Record later payments against uploaded chair pledges and preview seed rows."}
+        </p>
+        <Button asChild>
+          <Link href="/dashboard/pledges/chairs">{canUpload ? "Upload Excel" : "Open chair pledges"}</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
 
 function vitiPledgeGroupsForMember(
   offeringNumber: string | null | undefined,
@@ -73,11 +161,12 @@ export default async function DashboardHomePage({
 }: {
   searchParams: Promise<{ registration?: string }>;
 }) {
-  const [{ registration }, roles, memberContext, supabase] = await Promise.all([
+  const [{ registration }, roles, memberContext, supabase, chairAccess] = await Promise.all([
     searchParams,
     getMyRoles(),
     loadSignedInMemberContext(),
     createClient(),
+    userCanAccessChairPledges(),
   ]);
 
   const profile = memberContext?.profile ?? null;
@@ -134,19 +223,30 @@ export default async function DashboardHomePage({
             )}
           </CardContent>
         </Card>
+        <SubAdminUnregisteredCard roles={roles} />
+        <CampaignPledgesAdminCard canAccess={canViewCampaignPledgesNav(roles)} />
+        <ChairPledgesAdminCard canAccess={chairAccess.allowed} canUpload={chairAccess.canUpload} />
       </div>
     );
   }
 
-  const currentYear = new Date().getFullYear();
   const householdId = member?.household_id ?? null;
+  const pledgeDetails = member?.id
+    ? await resolveMemberPledgeDetails(String(member.id), member.member_details)
+    : {};
+  const historyPledges = readDisplayedHistoryPledges(pledgeDetails);
+  const campaignPledges = readDisplayedCampaignPledges(pledgeDetails);
+  const campaignSubmitted = hasSubmittedPledgeYear(pledgeDetails, PLEDGE_CAMPAIGN_YEAR);
+  // 2026 stays until 1 Jan 2027 (parish calendar); after that only 2027 remains.
+  const showHistoryPledges = isBeforePledgeCampaignYear();
 
   const [
     householdResult,
     roleUsersResult,
     elders,
     chair,
-    pledgeTotals,
+    historyPledgeTotals,
+    campaignPledgeTotals,
     notesRowsResult,
     otherPledgeRowsResult,
     vitiPledgeGroupsResult,
@@ -168,8 +268,11 @@ export default async function DashboardHomePage({
       : Promise.resolve({ data: [] as { role: string; user_id: string }[] }),
     loadEldersForHousehold(supabase, householdId),
     loadChairProfileForHousehold(supabase, householdId),
+    showHistoryPledges && member?.id
+      ? loadMemberYearlyPledgeTotals(supabase, member.id, PLEDGE_HISTORY_YEAR)
+      : Promise.resolve({ ahadi: 0, jengo: 0, dayosisi: 0 }),
     member?.id
-      ? loadMemberYearlyPledgeTotals(supabase, member.id, currentYear)
+      ? loadMemberYearlyPledgeTotals(supabase, member.id, PLEDGE_CAMPAIGN_YEAR)
       : Promise.resolve({ ahadi: 0, jengo: 0, dayosisi: 0 }),
     supabase
       .from("congregation_notes")
@@ -228,7 +331,6 @@ export default async function DashboardHomePage({
     scope_label: n.household_id ? "Taarifa ya Jumuiya" : "Taarifa ya Kanisa",
   }));
 
-  const given = pledgeTotals;
   const otherPledgeRows = (otherPledgeRowsResult.data ?? []).filter(
     (row) => !isVitiPledgeTitle(String(row.title ?? "")),
   );
@@ -297,6 +399,9 @@ export default async function DashboardHomePage({
           )}
         </CardContent>
       </Card>
+      <SubAdminUnregisteredCard roles={roles} />
+      <CampaignPledgesAdminCard canAccess={canViewCampaignPledgesNav(roles)} />
+      <ChairPledgesAdminCard canAccess={chairAccess.allowed} canUpload={chairAccess.canUpload} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -341,47 +446,33 @@ export default async function DashboardHomePage({
           canModerateNotes={hasRole(roles, "admin") || canPastoral(roles)}
         />
       </div>
+      {showHistoryPledges ? (
+        <AnnualPledgeCard
+          year={PLEDGE_HISTORY_YEAR}
+          pledged={historyPledges}
+          given={historyPledgeTotals}
+          pledgeAmount={pledgeAmount}
+          pledgeDisplay={pledgeDisplay}
+        />
+      ) : null}
       <Card>
-        <CardHeader>
-          <CardTitle>Annual pledges ({currentYear})</CardTitle>
+        <CardHeader className="flex flex-row items-center justify-between space-y-0">
+          <CardTitle>Annual pledges ({PLEDGE_CAMPAIGN_YEAR})</CardTitle>
+          {member?.id ? (
+            <Pledge2027Dialog
+              memberId={String(member.id)}
+              initial={campaignPledges}
+              submitted={campaignSubmitted}
+            />
+          ) : null}
         </CardHeader>
         <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Type</TableHead>
-                <TableHead className="text-right">Pledged</TableHead>
-                <TableHead className="text-right">Given</TableHead>
-                <TableHead className="text-right">Balance</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow>
-                <TableCell>Ahadi</TableCell>
-                <TableCell className="text-right">{pledgeDisplay(details?.pledge_1)}</TableCell>
-                <TableCell className="text-right">{formatAmountTZS(given.ahadi)}</TableCell>
-                <TableCell className="text-right">
-                  {formatAmountTZS(pledgeAmount(details?.pledge_1) - given.ahadi)}
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell>Jengo</TableCell>
-                <TableCell className="text-right">{pledgeDisplay(details?.pledge_2)}</TableCell>
-                <TableCell className="text-right">{formatAmountTZS(given.jengo)}</TableCell>
-                <TableCell className="text-right">
-                  {formatAmountTZS(pledgeAmount(details?.pledge_2) - given.jengo)}
-                </TableCell>
-              </TableRow>
-              <TableRow>
-                <TableCell>Dayosisi</TableCell>
-                <TableCell className="text-right">{pledgeDisplay(details?.pledge_3)}</TableCell>
-                <TableCell className="text-right">{formatAmountTZS(given.dayosisi)}</TableCell>
-                <TableCell className="text-right">
-                  {formatAmountTZS(pledgeAmount(details?.pledge_3) - given.dayosisi)}
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
+          <AnnualPledgeTable
+            pledged={campaignPledges}
+            given={campaignPledgeTotals}
+            pledgeAmount={pledgeAmount}
+            pledgeDisplay={pledgeDisplay}
+          />
         </CardContent>
       </Card>
       {vitiPledgeGroups.length > 0 ? (
@@ -466,5 +557,79 @@ export default async function DashboardHomePage({
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function AnnualPledgeCard({
+  year,
+  pledged,
+  given,
+  pledgeAmount,
+  pledgeDisplay,
+}: {
+  year: number;
+  pledged: { ahadi: string; jengo: string; dayosisi: string };
+  given: PledgeBucketTotals;
+  pledgeAmount: (value: string | undefined) => number;
+  pledgeDisplay: (value: string | undefined) => string;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Annual pledges ({year})</CardTitle>
+      </CardHeader>
+      <CardContent className="p-0">
+        <AnnualPledgeTable
+          pledged={pledged}
+          given={given}
+          pledgeAmount={pledgeAmount}
+          pledgeDisplay={pledgeDisplay}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function AnnualPledgeTable({
+  pledged,
+  given,
+  pledgeAmount,
+  pledgeDisplay,
+}: {
+  pledged: { ahadi: string; jengo: string; dayosisi: string };
+  given: PledgeBucketTotals;
+  pledgeAmount: (value: string | undefined) => number;
+  pledgeDisplay: (value: string | undefined) => string;
+}) {
+  const labels = envelopePledgeLabels();
+  const rows = [
+    { label: labels.ahadi, amount: pledged.ahadi, given: given.ahadi },
+    { label: labels.building, amount: pledged.jengo, given: given.jengo },
+    { label: labels.fundFull, amount: pledged.dayosisi, given: given.dayosisi },
+  ];
+
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Type</TableHead>
+          <TableHead className="text-right">Pledged</TableHead>
+          <TableHead className="text-right">Given</TableHead>
+          <TableHead className="text-right">Balance</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row) => (
+          <TableRow key={row.label}>
+            <TableCell>{row.label}</TableCell>
+            <TableCell className="text-right">{pledgeDisplay(row.amount)}</TableCell>
+            <TableCell className="text-right">{formatAmountTZS(row.given)}</TableCell>
+            <TableCell className="text-right">
+              {formatAmountTZS(pledgeAmount(row.amount) - row.given)}
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }

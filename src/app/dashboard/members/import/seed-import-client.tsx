@@ -8,8 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { formatAmountTZS } from "@/lib/format/amount";
+import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
+import { maxSeedImportRows } from "@/lib/members/seed-import-limit";
 
-const MAX_SEED_IMPORT_ROWS = 1000;
+const MAX_SEED_IMPORT_ROWS = maxSeedImportRows();
 
 type ExcelCellLike =
   | string
@@ -77,6 +79,7 @@ function dedupeRows(inputs: MemberSeedInput[]) {
 }
 
 export function MemberSeedImportClient() {
+  const pledgeLabels = envelopePledgeLabels();
   const router = useRouter();
   const [rows, setRows] = useState<MemberSeedInput[]>([]);
   const [preview, setPreview] = useState<MemberSeedInput[]>([]);
@@ -245,8 +248,9 @@ export function MemberSeedImportClient() {
           <ul className="space-y-1 text-muted-foreground">
             {preview.map((r) => (
               <li key={r.offering_number}>
-                {r.offering_number} — {r.full_name} — Ahadi {fmtPledge(r.pledge_ahadi)}, Jengo{" "}
-                {fmtPledge(r.pledge_jengo)}, Dayosisi {fmtPledge(r.pledge_dayosisi)}
+                {r.offering_number} — {r.full_name} — {pledgeLabels.ahadi} {fmtPledge(r.pledge_ahadi)},{" "}
+                {pledgeLabels.building} {fmtPledge(r.pledge_jengo)}, {pledgeLabels.fundShort}{" "}
+                {fmtPledge(r.pledge_dayosisi)}
               </li>
             ))}
           </ul>

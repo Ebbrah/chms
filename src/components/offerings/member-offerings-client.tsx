@@ -10,6 +10,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatAmountTZS } from "@/lib/format/amount";
+import { classifyEnvelopePledge, envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -33,7 +34,6 @@ function typeName(o: Row["offering_types"]): string | undefined {
   return o.name;
 }
 
-const LABELS = ["Ahadi", "Jengo", "Dayosisi"] as const;
 const MONTH_NAMES = [
   "January",
   "February",
@@ -49,15 +49,10 @@ const MONTH_NAMES = [
   "December",
 ] as const;
 
-function normType(name: string | undefined) {
-  const n = String(name ?? "").toLowerCase();
-  if (n.includes("ahadi")) return "Ahadi";
-  if (n.includes("jengo")) return "Jengo";
-  if (n.includes("maendeleo")) return "Maendeleo ya Dayosisi";
-  return "Other";
-}
 
 export function MemberOfferingsClient({ rows }: { rows: Row[] }) {
+  const pledgeLabels = envelopePledgeLabels();
+  const columnLabels = [pledgeLabels.ahadi, pledgeLabels.building, pledgeLabels.fundShort];
   const years = useMemo(() => {
     const ys = new Set<number>();
     for (const r of rows) {
@@ -115,15 +110,15 @@ export function MemberOfferingsClient({ rows }: { rows: Row[] }) {
     for (const r of filtered) {
       if (!r.received_at) continue;
       const day = new Date(r.received_at).toISOString().slice(0, 10);
-      const kind = normType(typeName(r.offering_types));
+      const kind = classifyEnvelopePledge(typeName(r.offering_types));
       const amt = Number(r.amount);
       if (!map.has(day)) {
         map.set(day, { date: day, ahadi: 0, jengo: 0, maendeleo: 0, other: 0 });
       }
       const row = map.get(day)!;
-      if (kind === "Ahadi") row.ahadi += amt;
-      else if (kind === "Jengo") row.jengo += amt;
-      else if (kind === "Maendeleo ya Dayosisi") row.maendeleo += amt;
+      if (kind === "ahadi") row.ahadi += amt;
+      else if (kind === "building") row.jengo += amt;
+      else if (kind === "fund") row.maendeleo += amt;
       else row.other += amt;
     }
     return Array.from(map.values()).sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -239,7 +234,7 @@ export function MemberOfferingsClient({ rows }: { rows: Row[] }) {
           <TableHeader>
             <TableRow>
               <TableHead>Date of offering</TableHead>
-              {LABELS.map((l) => (
+              {columnLabels.map((l) => (
                 <TableHead key={l}>{l} (TZS)</TableHead>
               ))}
               <TableHead>Other (TZS)</TableHead>

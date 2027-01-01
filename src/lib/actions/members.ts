@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { canFinance, isAdmin } from "@/lib/auth/permissions";
+import { canEnterPaperMembers, canFinance, isAdmin } from "@/lib/auth/permissions";
 import { getMyRoles, getSessionUser } from "@/lib/auth/session";
+import { normalizePhoneE164 } from "@/lib/auth/phone";
+import { isSingleParishDeployment } from "@/lib/deployment";
 import { getResolvedParishOrgId } from "@/lib/members/registration-state";
 import {
   ensureParishProfile,
@@ -12,6 +14,10 @@ import {
   resolveEffectiveParishOrgId,
 } from "@/lib/members/ensure-parish-profile";
 import { loadLinkedMemberRow } from "@/lib/members/load-linked-member";
+import {
+  normalizePledgeAmount,
+  withSubmittedCampaignPledge,
+} from "@/lib/members/annual-pledges";
 
 function readText(formData: FormData, key: string) {
   return String(formData.get(key) || "").trim();
@@ -159,7 +165,7 @@ export async function createMember(formData: FormData) {
 export async function getHouseholdLeaderIdsForForm(householdId: string) {
   const roles = await getMyRoles();
   const isMember = roles.includes("member");
-  if (!canFinance(roles) && !isMember) {
+  if (!canFinance(roles) && !isMember && !canEnterPaperMembers(roles)) {
     const { supabase, user, orgId } = await orgContext();
     if (!user || !orgId) return { error: "Unauthorized" } as const;
     const { data: roleRows } = await supabase
@@ -282,6 +288,8 @@ export async function approvePendingMemberRegistration(memberId: string) {
 
   revalidatePath("/dashboard/members/pending-registrations");
   revalidatePath("/dashboard/members");
+  revalidatePath("/dashboard/members/paper-members");
+  revalidatePath("/dashboard/members/unregistered-seeds");
   revalidatePath("/dashboard");
   return { ok: true, offeringNumber: String(offeringNumber ?? "") };
 }
@@ -467,19 +475,39 @@ async function upsertMemberForUserInner(
     church_elder_user_id: churchElderUserId ?? "",
     jumuiya_chairperson,
     jumuiya_chairperson_user_id: jumuiyaChairUserId ?? "",
+    // New registrations pledge for 2027. Leave pledge_1/2/3 as the 2026 fields.
     pledge_1:
       mode === "onboarding"
-        ? readText(formData, "pledge_1")
+        ? String(oldDetails.pledge_1 ?? "").trim()
         : String(oldDetails.pledge_1 ?? detailsWithoutPhotoData.pledge_1 ?? "").trim(),
     pledge_2:
       mode === "onboarding"
-        ? readText(formData, "pledge_2")
+        ? String(oldDetails.pledge_2 ?? "").trim()
         : String(oldDetails.pledge_2 ?? detailsWithoutPhotoData.pledge_2 ?? "").trim(),
     pledge_3:
       mode === "onboarding"
-        ? readText(formData, "pledge_3")
+        ? String(oldDetails.pledge_3 ?? "").trim()
         : String(oldDetails.pledge_3 ?? detailsWithoutPhotoData.pledge_3 ?? "").trim(),
   };
+
+  if (mode === "onboarding") {
+    const ahadi = normalizePledgeAmount(formData.get("pledge_1"));
+    if (!ahadi.ok) return { error: ahadi.error };
+    const jengo = normalizePledgeAmount(formData.get("pledge_2"));
+    if (!jengo.ok) return { error: jengo.error };
+    const dayosisi = normalizePledgeAmount(formData.get("pledge_3"));
+    if (!dayosisi.ok) return { error: dayosisi.error };
+    const total = Number(ahadi.value) + Number(jengo.value) + Number(dayosisi.value);
+    if (total <= 0) {
+      return { error: "Enter at least one 2027 pledge amount." };
+    }
+    const withCampaign = withSubmittedCampaignPledge(nextMemberDetails, {
+      ahadi: ahadi.value,
+      jengo: jengo.value,
+      dayosisi: dayosisi.value,
+    });
+    Object.assign(nextMemberDetails, withCampaign);
+  }
 
   const memberDetailsJson = JSON.parse(JSON.stringify(nextMemberDetails)) as Record<string, unknown>;
 
@@ -610,4 +638,473 @@ export async function revokeUserIfNoOfferingNumber(userId: string) {
   revalidatePath("/dashboard/members");
   revalidatePath("/dashboard/settings/roles");
   return { ok: true };
+}
+
+export type PaperMemberSeedView = {
+  seedId: string;
+  fullName: string;
+  email: string;
+  offeringNumber: string;
+  phone: string;
+  householdId: string;
+  joinDate: string;
+  address: string;
+  notes: string;
+  pastoralNotes: string;
+  memberDetails: Record<string, unknown>;
+};
+
+function phoneLookupVariants(raw: string): string[] {
+  const variants = new Set<string>();
+  const trimmed = raw.trim();
+  if (trimmed) variants.add(trimmed);
+  const e164 = normalizePhoneE164(trimmed);
+  if (e164) {
+    variants.add(e164);
+    const digits = e164.replace(/\D/g, "");
+    variants.add(digits);
+    variants.add(`+${digits}`);
+    if (digits.startsWith("255") && digits.length >= 12) {
+      variants.add(`0${digits.slice(3)}`);
+    }
+  }
+  return Array.from(variants);
+}
+
+function seedRowToView(row: {
+  id: string;
+  offering_number?: string | null;
+  full_name?: string | null;
+  phone?: string | null;
+  gender?: string | null;
+  raw?: unknown;
+}): PaperMemberSeedView {
+  const raw =
+    row.raw && typeof row.raw === "object" && !Array.isArray(row.raw)
+      ? { ...(row.raw as Record<string, unknown>) }
+      : {};
+  if (!raw.gender && row.gender) raw.gender = row.gender;
+  if (!raw.full_name && row.full_name) raw.full_name = row.full_name;
+  return {
+    seedId: row.id,
+    fullName: String(raw.full_name ?? row.full_name ?? "").trim(),
+    email: String(raw.email ?? "").trim(),
+    offeringNumber: String(row.offering_number ?? raw.offering_number ?? "").trim(),
+    phone: String(row.phone ?? raw.phone ?? "").trim(),
+    householdId: String(raw.household_id ?? "").trim(),
+    joinDate: String(raw.join_date ?? "").trim(),
+    address: String(raw.address ?? "").trim(),
+    notes: String(raw.notes ?? "").trim(),
+    pastoralNotes: String(raw.pastoral_notes ?? "").trim(),
+    memberDetails: raw,
+  };
+}
+
+async function assertPaperEntryAccess() {
+  if (!isSingleParishDeployment()) {
+    return { error: "Paper registration is only available on the single-parish app." };
+  }
+  const roles = await getMyRoles();
+  if (!canEnterPaperMembers(roles)) return { error: "Unauthorized" };
+  const { supabase, orgId } = await orgContext();
+  if (!orgId) return { error: "Unauthorized" };
+  return { supabase, orgId };
+}
+
+/** Find an uploaded or paper-entered seed by offering number or phone. */
+export async function lookupPaperMemberSeed(
+  formData: FormData,
+): Promise<{ error: string } | { ok: true; seed: PaperMemberSeedView | null }> {
+  const access = await assertPaperEntryAccess();
+  if ("error" in access) return { error: access.error ?? "Unauthorized" };
+
+  const offeringNumber = readText(formData, "offering_number");
+  const phone = readText(formData, "phone");
+  if (!offeringNumber && !phone) {
+    return { error: "Enter an offering number or phone number to look up a member." };
+  }
+
+  const { supabase, orgId } = access;
+
+  if (offeringNumber) {
+    const { data, error } = await supabase
+      .from("member_seeds")
+      .select("id, offering_number, full_name, phone, gender, raw")
+      .eq("org_id", orgId)
+      .eq("offering_number", offeringNumber)
+      .maybeSingle();
+    if (error) return { error: error.message };
+    if (data) return { ok: true as const, seed: seedRowToView(data) };
+  }
+
+  if (phone) {
+    const variants = phoneLookupVariants(phone);
+    if (variants.length) {
+      const { data, error } = await supabase
+        .from("member_seeds")
+        .select("id, offering_number, full_name, phone, gender, raw, updated_at")
+        .eq("org_id", orgId)
+        .in("phone", variants)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) return { error: error.message };
+      if (data) return { ok: true as const, seed: seedRowToView(data) };
+    }
+  }
+
+  return { ok: true as const, seed: null };
+}
+
+/** Load one uploaded row so paper registration can correct a previous entry. */
+export async function getPaperMemberSeedById(
+  seedId: string,
+): Promise<{ error: string } | { ok: true; seed: PaperMemberSeedView | null }> {
+  const access = await assertPaperEntryAccess();
+  if ("error" in access) return { error: access.error ?? "Unauthorized" };
+
+  const id = seedId.trim();
+  if (!id) return { ok: true, seed: null };
+
+  const { data, error } = await access.supabase
+    .from("member_seeds")
+    .select("id, offering_number, full_name, phone, gender, raw")
+    .eq("org_id", access.orgId)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) return { error: error.message };
+  return { ok: true, seed: data ? seedRowToView(data) : null };
+}
+
+/**
+ * Paper registration has no login, so the church member row is stored with
+ * user_id null until WhatsApp signup claims it. A signed-in member who already
+ * owns the offering number is left unchanged.
+ */
+async function syncPaperMemberRecord(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  orgId: string,
+  seedId: string,
+  fields: {
+    offeringNumber: string | null;
+    phone: string | null;
+    email: string | null;
+    householdId: string | null;
+    joinDate: string | null;
+    address: string | null;
+    notes: string | null;
+    pastoralNotes: string | null;
+    memberDetails: Record<string, unknown>;
+  },
+): Promise<{ error: string } | { ok: true }> {
+  if (!seedId) return { error: "Could not save this member into the church list." };
+
+  const { data: bySeed, error: seedLookupError } = await supabase
+    .from("members")
+    .select("id, user_id")
+    .eq("org_id", orgId)
+    .eq("member_details->>paper_seed_id", seedId)
+    .limit(1)
+    .maybeSingle();
+  if (seedLookupError) return { error: seedLookupError.message };
+  if (bySeed?.user_id) return { ok: true };
+
+  let targetId = bySeed?.id ?? null;
+  if (!targetId && fields.offeringNumber) {
+    const { data: byNumber, error } = await supabase
+      .from("members")
+      .select("id, user_id")
+      .eq("org_id", orgId)
+      .eq("offering_number", fields.offeringNumber)
+      .limit(1)
+      .maybeSingle();
+    if (error) return { error: error.message };
+    if (byNumber?.user_id) return { ok: true };
+    targetId = byNumber?.id ?? null;
+  }
+
+  const row = {
+    org_id: orgId,
+    household_id: fields.householdId || null,
+    offering_number: fields.offeringNumber,
+    join_date: fields.joinDate || null,
+    email: fields.email,
+    phone: fields.phone,
+    address: fields.address,
+    notes: fields.notes,
+    pastoral_notes: fields.pastoralNotes,
+    status: "paper",
+    member_details: fields.memberDetails,
+  };
+
+  const write = targetId
+    ? await supabase
+        .from("members")
+        .update(row)
+        .eq("id", targetId)
+        .eq("org_id", orgId)
+        .is("user_id", null)
+        .select("id")
+        .maybeSingle()
+    : await supabase
+        .from("members")
+        .insert({ ...row, user_id: null })
+        .select("id")
+        .single();
+
+  if (write.error) {
+    if (write.error.code === "23505") {
+      return {
+        error: `Offering number "${fields.offeringNumber ?? ""}" is already assigned to another member.`,
+      };
+    }
+    return { error: write.error.message };
+  }
+  if (!write.data?.id) {
+    return { error: "Could not save this member into the church list." };
+  }
+  return { ok: true };
+}
+
+/**
+ * Save a full paper registration form onto member_seeds (no login / OTP).
+ * WhatsApp signup later copies this row onto the member profile.
+ */
+export async function savePaperMemberRegistration(formData: FormData) {
+  try {
+    const access = await assertPaperEntryAccess();
+    if ("error" in access) return access;
+    const { supabase, orgId } = access;
+
+    const seedId = readText(formData, "seed_id");
+    const fullName = readText(formData, "full_name");
+    if (!fullName) return { error: "Member full name is required." };
+
+    const offeringNumber = readText(formData, "offering_number") || null;
+    const rawPhone = readText(formData, "phone");
+    const phone = rawPhone ? normalizePhoneE164(rawPhone) ?? rawPhone : null;
+    if (!offeringNumber && !phone) {
+      return { error: "Enter an offering number or a phone number so the profile can be matched at WhatsApp signup." };
+    }
+
+    const household_id = readNullable(formData, "household_id");
+    const join_date = readNullable(formData, "join_date");
+    const email = readNullable(formData, "email");
+    const address = readNullable(formData, "address");
+    const notes = readNullable(formData, "notes");
+    const pastoral_notes = readNullable(formData, "pastoral_notes");
+    const gender = readText(formData, "gender") || null;
+    const birthDate = readText(formData, "birth_date");
+
+    let existing: {
+      id: string;
+      offering_number: string | null;
+      pledge_ahadi: number | null;
+      pledge_jengo: number | null;
+      pledge_dayosisi: number | null;
+      raw: unknown;
+    } | null = null;
+
+    if (seedId) {
+      const { data, error } = await supabase
+        .from("member_seeds")
+        .select("id, offering_number, pledge_ahadi, pledge_jengo, pledge_dayosisi, raw")
+        .eq("org_id", orgId)
+        .eq("id", seedId)
+        .maybeSingle();
+      if (error) return { error: error.message };
+      existing = data;
+    } else if (offeringNumber) {
+      const { data, error } = await supabase
+        .from("member_seeds")
+        .select("id, offering_number, pledge_ahadi, pledge_jengo, pledge_dayosisi, raw")
+        .eq("org_id", orgId)
+        .eq("offering_number", offeringNumber)
+        .maybeSingle();
+      if (error) return { error: error.message };
+      existing = data;
+    }
+
+    if (offeringNumber) {
+      const { data: taken } = await supabase
+        .from("member_seeds")
+        .select("id")
+        .eq("org_id", orgId)
+        .eq("offering_number", offeringNumber)
+        .maybeSingle();
+      if (taken?.id && taken.id !== existing?.id) {
+        return { error: `Offering number "${offeringNumber}" is already on another uploaded member.` };
+      }
+    }
+
+    const details = buildMemberDetails(formData);
+    const detailsWithoutPhotoData = { ...details } as Record<string, unknown>;
+    delete detailsWithoutPhotoData.passport_photo_data_url;
+    // 2027 campaign amounts live in pledges_by_year; keep 2026 envelope amounts on the seed columns.
+    delete detailsWithoutPhotoData.pledge_1;
+    delete detailsWithoutPhotoData.pledge_2;
+    delete detailsWithoutPhotoData.pledge_3;
+
+    const churchElderUserId = readNullable(formData, "church_elder_user_id");
+    const jumuiyaChairUserId = readNullable(formData, "jumuiya_chairperson_user_id");
+    let church_elder_name = "";
+    let jumuiya_chairperson = "";
+    if (churchElderUserId) {
+      const { data: ep } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", churchElderUserId)
+        .maybeSingle();
+      church_elder_name = String(ep?.full_name ?? "").trim();
+    }
+    if (jumuiyaChairUserId) {
+      const { data: cp } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", jumuiyaChairUserId)
+        .maybeSingle();
+      jumuiya_chairperson = String(cp?.full_name ?? "").trim();
+    }
+
+    const oldRaw =
+      existing?.raw && typeof existing.raw === "object" && !Array.isArray(existing.raw)
+        ? (existing.raw as Record<string, unknown>)
+        : {};
+
+    let passportPhotoPath: string | undefined;
+    let passportPhotoUrl: string | undefined;
+    const oldPhotoPath =
+      typeof oldRaw.passport_photo_path === "string" ? oldRaw.passport_photo_path : "";
+    const photoDataUrl = details.passport_photo_data_url;
+    const storageKey = existing?.id ?? `new-${Date.now()}`;
+
+    if (photoDataUrl && photoDataUrl.startsWith("data:image/")) {
+      const parsed = parseDataUrlImage(photoDataUrl);
+      if (!parsed) return { error: "Invalid passport photo format" };
+      const path = `${orgId}/paper/${storageKey}/passport-${Date.now()}.${parsed.extension}`;
+      const upload = await supabase.storage
+        .from("member-passports")
+        .upload(path, parsed.bytes, { contentType: parsed.contentType, upsert: true });
+      if (upload.error) return { error: upload.error.message };
+      const { data: publicData } = supabase.storage.from("member-passports").getPublicUrl(path);
+      passportPhotoPath = path;
+      passportPhotoUrl = publicData.publicUrl;
+      if (oldPhotoPath && oldPhotoPath !== path) {
+        await supabase.storage.from("member-passports").remove([oldPhotoPath]);
+      }
+    } else if (oldPhotoPath) {
+      passportPhotoPath = oldPhotoPath;
+      const { data: publicData } = supabase.storage
+        .from("member-passports")
+        .getPublicUrl(oldPhotoPath);
+      passportPhotoUrl = publicData.publicUrl;
+    }
+
+    let nextRaw: Record<string, unknown> = {
+      ...oldRaw,
+      ...detailsWithoutPhotoData,
+      passport_photo_path: passportPhotoPath,
+      passport_photo_url: passportPhotoUrl,
+      full_name: fullName,
+      gender: gender ?? "",
+      birth_date: birthDate,
+      church_elder_name,
+      church_elder_user_id: churchElderUserId ?? "",
+      jumuiya_chairperson,
+      jumuiya_chairperson_user_id: jumuiyaChairUserId ?? "",
+      household_id: household_id ?? "",
+      join_date: join_date ?? "",
+      email: email ?? "",
+      address: address ?? "",
+      notes: notes ?? "",
+      pastoral_notes: pastoral_notes ?? "",
+      phone: phone ?? "",
+      offering_number: offeringNumber ?? "",
+      pledge_1: String(oldRaw.pledge_1 ?? existing?.pledge_ahadi ?? "").trim(),
+      pledge_2: String(oldRaw.pledge_2 ?? existing?.pledge_jengo ?? "").trim(),
+      pledge_3: String(oldRaw.pledge_3 ?? existing?.pledge_dayosisi ?? "").trim(),
+    };
+
+    const ahadi = normalizePledgeAmount(formData.get("pledge_1"));
+    if (!ahadi.ok) return { error: ahadi.error };
+    const jengo = normalizePledgeAmount(formData.get("pledge_2"));
+    if (!jengo.ok) return { error: jengo.error };
+    const dayosisi = normalizePledgeAmount(formData.get("pledge_3"));
+    if (!dayosisi.ok) return { error: dayosisi.error };
+    const campaignTotal = Number(ahadi.value) + Number(jengo.value) + Number(dayosisi.value);
+    // The uploaded list reads pledge_ahadi/jengo/dayosisi. Keep prior envelope
+    // amounts when this form left pledges blank, and record entered 2027 amounts
+    // both in pledges_by_year and in those columns.
+    let pledgeAhadi = existing?.pledge_ahadi ?? null;
+    let pledgeJengo = existing?.pledge_jengo ?? null;
+    let pledgeDayosisi = existing?.pledge_dayosisi ?? null;
+    if (campaignTotal > 0) {
+      nextRaw = withSubmittedCampaignPledge(nextRaw, {
+        ahadi: ahadi.value,
+        jengo: jengo.value,
+        dayosisi: dayosisi.value,
+      });
+      pledgeAhadi = Number(ahadi.value);
+      pledgeJengo = Number(jengo.value);
+      pledgeDayosisi = Number(dayosisi.value);
+    }
+
+    nextRaw.registration_source = "paper";
+
+    const payload = {
+      org_id: orgId,
+      offering_number: offeringNumber,
+      full_name: fullName,
+      gender,
+      phone,
+      pledge_ahadi: pledgeAhadi,
+      pledge_jengo: pledgeJengo,
+      pledge_dayosisi: pledgeDayosisi,
+      raw: JSON.parse(JSON.stringify(nextRaw)) as Record<string, unknown>,
+    };
+
+    const write = existing?.id
+      ? await supabase.from("member_seeds").update(payload).eq("id", existing.id).select("id").single()
+      : await supabase.from("member_seeds").insert(payload).select("id").single();
+
+    if (write.error) {
+      if (write.error.code === "23505") {
+        return { error: `Offering number "${offeringNumber ?? ""}" is already on another uploaded member.` };
+      }
+      return { error: write.error.message };
+    }
+
+    const savedSeedId = String(write.data?.id ?? existing?.id ?? "");
+    const memberDetails = {
+      ...(JSON.parse(JSON.stringify(nextRaw)) as Record<string, unknown>),
+      registration_source: "paper",
+      paper_seed_id: savedSeedId,
+      full_name: fullName,
+    };
+    const synced = await syncPaperMemberRecord(supabase, orgId, savedSeedId, {
+      offeringNumber,
+      phone,
+      email,
+      householdId: household_id,
+      joinDate: join_date,
+      address,
+      notes,
+      pastoralNotes: pastoral_notes,
+      memberDetails,
+    });
+    if ("error" in synced) return synced;
+
+    revalidatePath("/dashboard/members/paper-entry");
+    revalidatePath("/dashboard/members/paper-members");
+    revalidatePath("/dashboard/members/pending-registrations");
+    revalidatePath("/dashboard/members/unregistered-seeds");
+    if (savedSeedId) revalidatePath(`/dashboard/members/unregistered-seeds/${savedSeedId}`);
+    revalidatePath("/dashboard/members/pledges-2027");
+    revalidatePath("/dashboard/members/cards");
+    revalidatePath("/dashboard/members");
+    return { ok: true as const, seedId: savedSeedId };
+  } catch (e) {
+    console.error("savePaperMemberRegistration", e);
+    return { error: e instanceof Error ? e.message : "Unexpected server error" };
+  }
 }

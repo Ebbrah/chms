@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
@@ -13,18 +13,32 @@ import type { OrgAuthMode } from "@/lib/platform/org-auth-mode";
 import { orgAllowsEmailAuth, orgAllowsWhatsappAuth } from "@/lib/platform/org-auth-mode";
 import { AuthMethodPicker, type AuthMethod } from "@/components/auth/auth-method-picker";
 import { WhatsappOtpAuth } from "@/components/auth/whatsapp-otp-auth";
+import { writeLastParishSlug } from "@/lib/auth/last-parish-slug";
+import { Badge } from "@/components/ui/badge";
+import { LoginParishPicker } from "./login-parish-picker";
+import type { ParishJoinOptions } from "@/lib/platform/parish-join-options";
+import { AuthRedirectOverlay } from "@/components/auth/auth-redirect-overlay";
 
 type LoginFormProps = {
   parishSlug?: string;
   parishName?: string;
+  parishLogoUrl?: string | null;
   authMode?: OrgAuthMode;
+  joinOptions?: ParishJoinOptions | null;
 };
 
-export function LoginForm({ parishSlug, parishName, authMode = "email" }: LoginFormProps) {
+export function LoginForm({
+  parishSlug,
+  parishName,
+  parishLogoUrl = null,
+  authMode = "email",
+  joinOptions = null,
+}: LoginFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [method, setMethod] = useState<AuthMethod>(() =>
     orgAllowsWhatsappAuth(authMode) && !orgAllowsEmailAuth(authMode) ? "whatsapp" : "email",
@@ -32,6 +46,10 @@ export function LoginForm({ parishSlug, parishName, authMode = "email" }: LoginF
 
   const errorFromQuery = searchParams.get("error");
   const resolvedError = error ?? errorFromQuery;
+
+  useEffect(() => {
+    writeLastParishSlug(parishSlug);
+  }, [parishSlug]);
 
   const whatsappRequiresParish = orgAllowsWhatsappAuth(authMode) && !parishSlug;
 
@@ -53,22 +71,44 @@ export function LoginForm({ parishSlug, parishName, authMode = "email" }: LoginF
       setError(err.message);
       return;
     }
+    setRedirecting(true);
     router.push("/dashboard");
     router.refresh();
   }
 
+  if (redirecting) {
+    return (
+      <AuthRedirectOverlay
+        logoUrl={parishLogoUrl}
+        message="Inaingia kwenye dashibodi…"
+      />
+    );
+  }
+
   if (whatsappRequiresParish && method === "whatsapp") {
     return (
-      <Alert>
-        <AlertTitle>Parish link required</AlertTitle>
-        <AlertDescription>
-          WhatsApp sign-in uses your parish join link. Open the link from your church, or{" "}
-          <Link href="/join" className="underline">
-            find your parish
-          </Link>
-          .
-        </AlertDescription>
-      </Alert>
+      <div className="grid gap-4">
+        <AuthMethodPicker mode={authMode} value={method} onChange={setMethod} />
+        {joinOptions?.parishes.length ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              Chagua usharika wako ili kuendelea na kuingia kwa WhatsApp OTP.
+            </p>
+            <LoginParishPicker options={joinOptions} />
+          </>
+        ) : (
+          <Alert>
+            <AlertTitle>Parish link required</AlertTitle>
+            <AlertDescription>
+              WhatsApp sign-in uses your parish join link. Open the link from your church, or{" "}
+              <Link href="/join" className="underline">
+                find your parish
+              </Link>
+              .
+            </AlertDescription>
+          </Alert>
+        )}
+      </div>
     );
   }
 
@@ -77,12 +117,30 @@ export function LoginForm({ parishSlug, parishName, authMode = "email" }: LoginF
       <AuthMethodPicker mode={authMode} value={method} onChange={setMethod} />
 
       {method === "whatsapp" && parishSlug ? (
-        <WhatsappOtpAuth
-          parishSlug={parishSlug}
-          parishName={parishName}
-          purpose="login"
-          onBack={orgAllowsEmailAuth(authMode) ? () => setMethod("email") : undefined}
-        />
+        <>
+          <WhatsappOtpAuth
+            parishSlug={parishSlug}
+            parishName={parishName}
+            parishLogoUrl={parishLogoUrl}
+            purpose="login"
+            onBack={orgAllowsEmailAuth(authMode) ? () => setMethod("email") : undefined}
+          />
+          <Link
+            href={`/join/${parishSlug}/sasisha-whatsapp`}
+            className="block rounded-lg border border-[#25D366]/40 bg-[#25D366]/10 p-3 text-sm transition-colors hover:bg-[#25D366]/15"
+          >
+            <Badge variant="secondary" className="mb-2 bg-[#128C7E] text-white hover:bg-[#128C7E]">
+              Washirika wa zamani
+            </Badge>
+            <p className="text-foreground">
+              Kama ulishajisajili awali kwa kutumia Email, na uliweka namba ya simu ambayo
+              haijasajiliwa kwenye WhatsApp{" "}
+              <span className="font-semibold text-[#075E54] underline underline-offset-2">
+                BONYEZA HAPA
+              </span>
+            </p>
+          </Link>
+        </>
       ) : (
         <form onSubmit={(e) => void onSubmit(e)} className="grid gap-4">
           {resolvedError ? (

@@ -1,0 +1,27 @@
+# systemd unit for ChMS Next.js on the VM.
+#
+#   sudo cp deploy/chms.service /etc/systemd/system/chms.service
+#   sudo nano /etc/systemd/system/chms.service   # fix User, WorkingDirectory
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now chms
+
+[Unit]
+Description=ChMS Next.js (single-parish)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=chms
+Group=chms
+WorkingDirectory=/opt/chms
+Environment=NODE_ENV=production
+EnvironmentFile=/opt/chms/.env.production
+# Bind to localhost only — Caddy terminates TLS on :443
+ExecStart=/usr/bin/npm run start -- --hostname 127.0.0.1 --port 3000
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

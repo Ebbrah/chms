@@ -37,7 +37,8 @@ export default async function CompleteRegistrationPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Complete registration</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Welcome! Please complete your member profile so the parish can assign your offering number.
+          Welcome! Please complete your member profile, including your 2027 pledges, so the parish
+          can assign your offering number.
         </p>
       </div>
       <MemberEditForm

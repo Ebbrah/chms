@@ -21,7 +21,9 @@ import {
   canManageOfferings,
   canRecordMidWeekOfferings,
   canRecordWeeklyOfferings,
+  hasChurchElderRights,
   hasRole,
+  isSundayOfferingClerk,
 } from "@/lib/auth/permissions";
 import { getChurchLocalDateISO, isChurchLocalSunday } from "@/lib/offering/church-calendar";
 import {
@@ -30,6 +32,7 @@ import {
   isEnvelopeOfferingTypeName,
   offeringBatchSlotLabel,
 } from "@/lib/offering/weekly";
+import { classifyEnvelopePledge, envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 import { OfferingTypeForm } from "./offering-type-form";
 import { WeeklyOfferingGrid } from "./weekly-offering-grid";
 import { WeeklyCollectiveOfferingForm } from "./weekly-collective-offering-form";
@@ -81,6 +84,7 @@ export default async function OfferingsPage({
   const roles = await getMyRoles();
   const params = await searchParams;
   if (!canManageOfferings(roles)) redirect("/dashboard");
+  const pledgeLabels = envelopePledgeLabels();
 
   const canRecord = canRecordWeeklyOfferings(roles);
   const canRecordMidWeek = canRecordMidWeekOfferings(roles);
@@ -115,7 +119,7 @@ export default async function OfferingsPage({
     hasRole(roles, "treasurer") &&
     !hasRole(roles, "admin") &&
     !hasRole(roles, "committee_head") &&
-    !hasRole(roles, "church_elder");
+    !hasChurchElderRights(roles);
 
   let batchCountQuery = supabase
     .from("offering_week_batches")
@@ -223,7 +227,7 @@ export default async function OfferingsPage({
   for (const o of offerings ?? []) {
     const otRaw = o.offering_types as { name?: string } | { name?: string }[] | null;
     const typeDisplayName = String((Array.isArray(otRaw) ? otRaw[0]?.name : otRaw?.name) ?? "");
-    const otName = typeDisplayName.toLowerCase();
+    const bucket = classifyEnvelopePledge(typeDisplayName);
     const amount = Number(o.amount);
     if (!Number.isFinite(amount)) continue;
     const batch = o.offering_week_batches as { status?: string } | { status?: string }[] | null;
@@ -268,15 +272,15 @@ export default async function OfferingsPage({
       }
       const row = unregisteredMap.get(key)!;
       row.rowPosted = row.rowPosted && Boolean(o.budget_posted);
-      if (otName.includes("ahadi")) {
+      if (bucket === "ahadi") {
         row.ahadiAmount += amount;
         row.ahadiOfferingId ??= o.id;
         row.editableAhadi = row.editableAhadi || editable;
-      } else if (otName.includes("jengo")) {
+      } else if (bucket === "building") {
         row.jengoAmount += amount;
         row.jengoOfferingId ??= o.id;
         row.editableJengo = row.editableJengo || editable;
-      } else if (otName.includes("maendeleo") || otName.includes("dayosisi")) {
+      } else if (bucket === "fund") {
         row.dayosisiAmount += amount;
         row.dayosisiOfferingId ??= o.id;
         row.editableDayosisi = row.editableDayosisi || editable;
@@ -310,15 +314,15 @@ export default async function OfferingsPage({
 
     const row = registeredMap.get(key)!;
     row.rowPosted = row.rowPosted && Boolean(o.budget_posted);
-    if (otName.includes("ahadi")) {
+    if (bucket === "ahadi") {
       row.ahadiAmount += amount;
       row.ahadiOfferingId ??= o.id;
       row.editableAhadi = row.editableAhadi || editable;
-    } else if (otName.includes("jengo")) {
+    } else if (bucket === "building") {
       row.jengoAmount += amount;
       row.jengoOfferingId ??= o.id;
       row.editableJengo = row.editableJengo || editable;
-    } else if (otName.includes("maendeleo") || otName.includes("dayosisi")) {
+    } else if (bucket === "fund") {
       row.dayosisiAmount += amount;
       row.dayosisiOfferingId ??= o.id;
       row.editableDayosisi = row.editableDayosisi || editable;
@@ -499,11 +503,7 @@ export default async function OfferingsPage({
   const today = new Date();
   const churchTodayIso = getChurchLocalDateISO(today);
   const isSunday = isChurchLocalSunday(today);
-  const isChurchElderOnly =
-    hasRole(roles, "church_elder") &&
-    !hasRole(roles, "admin") &&
-    !hasRole(roles, "treasurer") &&
-    !hasRole(roles, "committee_head");
+  const isChurchElderOnly = isSundayOfferingClerk(roles);
   /** Elders use explicit Sunday batches 1–2; server blocks each batch separately when with treasurer. */
   let elderCanRecordThisWeek = true;
   if (isChurchElderOnly) {
@@ -646,8 +646,8 @@ export default async function OfferingsPage({
                   <TableHead>Date</TableHead>
                   <TableHead>Offering #</TableHead>
                   <TableHead className="text-right">Ahadi (TZS)</TableHead>
-                  <TableHead className="text-right">Jengo (TZS)</TableHead>
-                  <TableHead className="text-right">Dayosisi (TZS)</TableHead>
+                  <TableHead className="text-right">{pledgeLabels.building} (TZS)</TableHead>
+                  <TableHead className="text-right">{pledgeLabels.fundShort} (TZS)</TableHead>
                   <TableHead>Posted</TableHead>
                 </TableRow>
               </TableHeader>
@@ -711,8 +711,8 @@ export default async function OfferingsPage({
                 <span className="font-medium text-foreground">
                   {regSearchRaw ? "Subtotal (filtered rows)" : "Batch total (all rows)"}
                 </span>{" "}
-                — Ahadi {formatAmountTZS(registeredTotals.ahadi)}, Jengo{" "}
-                {formatAmountTZS(registeredTotals.jengo)}, Dayosisi {formatAmountTZS(registeredTotals.dayosisi)}
+                — {pledgeLabels.ahadi} {formatAmountTZS(registeredTotals.ahadi)}, {pledgeLabels.building}{" "}
+                {formatAmountTZS(registeredTotals.jengo)}, {pledgeLabels.fundShort} {formatAmountTZS(registeredTotals.dayosisi)}
               </div>
               <div className="flex items-center gap-3">
                 {safeRegPage > 1 ? (
@@ -810,8 +810,8 @@ export default async function OfferingsPage({
                     <TableHead>Date</TableHead>
                     <TableHead>Offering #</TableHead>
                     <TableHead className="text-right">Ahadi (TZS)</TableHead>
-                    <TableHead className="text-right">Jengo (TZS)</TableHead>
-                    <TableHead className="text-right">Dayosisi (TZS)</TableHead>
+                    <TableHead className="text-right">{pledgeLabels.building} (TZS)</TableHead>
+                    <TableHead className="text-right">{pledgeLabels.fundShort} (TZS)</TableHead>
                     <TableHead>Posted</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -861,8 +861,8 @@ export default async function OfferingsPage({
                   <span className="font-medium text-foreground">
                     {unregSearchRaw ? "Subtotal (filtered unregistered)" : "Batch total (unregistered)"}
                   </span>{" "}
-                  — Ahadi {formatAmountTZS(unregisteredTotals.ahadi)}, Jengo{" "}
-                  {formatAmountTZS(unregisteredTotals.jengo)}, Dayosisi {formatAmountTZS(unregisteredTotals.dayosisi)}
+                  — {pledgeLabels.ahadi} {formatAmountTZS(unregisteredTotals.ahadi)}, {pledgeLabels.building}{" "}
+                  {formatAmountTZS(unregisteredTotals.jengo)}, {pledgeLabels.fundShort} {formatAmountTZS(unregisteredTotals.dayosisi)}
                 </div>
                 <div className="flex items-center justify-end gap-3">
                   {safeUnregPage > 1 ? (

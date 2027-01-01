@@ -4,14 +4,17 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { sendWhatsappAuthOtp, verifyWhatsappAuthOtp } from "@/lib/actions/whatsapp-auth";
 import { Button } from "@/components/ui/button";
+import { WhatsappButton } from "@/components/whatsapp/whatsapp-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Loader2 } from "lucide-react";
+import { AuthRedirectOverlay } from "@/components/auth/auth-redirect-overlay";
 
 type WhatsappOtpAuthProps = {
   parishSlug: string;
   parishName?: string;
+  parishLogoUrl?: string | null;
   purpose: "login" | "signup";
   signupFields?: {
     fullName: string;
@@ -23,7 +26,7 @@ type WhatsappOtpAuthProps = {
 
 export function WhatsappOtpAuth({
   parishSlug,
-  parishName,
+  parishLogoUrl = null,
   purpose,
   signupFields,
   onBack,
@@ -34,6 +37,7 @@ export function WhatsappOtpAuth({
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
 
   async function requestCode(e: React.FormEvent) {
     e.preventDefault();
@@ -64,13 +68,23 @@ export function WhatsappOtpAuth({
       purpose,
       signup: purpose === "signup" ? signupFields : undefined,
     });
-    setLoading(false);
     if ("error" in res && res.error) {
+      setLoading(false);
       setError(res.error);
       return;
     }
+    setRedirecting(true);
     router.push("/dashboard");
     router.refresh();
+  }
+
+  if (redirecting) {
+    return (
+      <AuthRedirectOverlay
+        logoUrl={parishLogoUrl}
+        message="Inaingia kwenye dashibodi…"
+      />
+    );
   }
 
   return (
@@ -84,11 +98,7 @@ export function WhatsappOtpAuth({
 
       {step === "phone" ? (
         <form onSubmit={(e) => void requestCode(e)} className="grid gap-4">
-          <p className="text-sm text-muted-foreground">
-            {parishName
-              ? `We will send a one-time code to your WhatsApp number for ${parishName}.`
-              : "We will send a one-time code to your WhatsApp number."}
-          </p>
+          <p className="text-sm text-muted-foreground">Ingiza namba yako ya simu kupata OTP</p>
           <div className="grid gap-2">
             <Label htmlFor="wa-phone">Namba ya Simu (WhatsApp)</Label>
             <Input
@@ -102,28 +112,28 @@ export function WhatsappOtpAuth({
               placeholder="0712 345 678"
             />
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid gap-2">
             {onBack ? (
               <Button type="button" variant="outline" onClick={onBack}>
                 Back
               </Button>
             ) : null}
-            <Button type="submit" disabled={loading} aria-busy={loading}>
+            <WhatsappButton type="submit" disabled={loading} aria-busy={loading} showIcon={!loading}>
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Sending…
+                  Inatuma…
                 </>
               ) : (
-                "Send WhatsApp code"
+                "Omba OTP"
               )}
-            </Button>
+            </WhatsappButton>
           </div>
         </form>
       ) : (
         <form onSubmit={(e) => void submitCode(e)} className="grid gap-4">
           <div className="grid gap-2">
-            <Label htmlFor="wa-code">Code from WhatsApp</Label>
+            <Label htmlFor="wa-code">Ingiza OTP</Label>
             <Input
               id="wa-code"
               name="code"
@@ -135,19 +145,21 @@ export function WhatsappOtpAuth({
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
             />
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" onClick={() => setStep("phone")}>
-              Change number
-            </Button>
-            <Button type="submit" disabled={loading} aria-busy={loading}>
+          <div className="grid gap-2">
+            <WhatsappButton type="submit" disabled={loading} aria-busy={loading} showIcon={!loading}>
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Verifying…
+                  Inathibitisha…
                 </>
+              ) : purpose === "login" ? (
+                "Ingia"
               ) : (
-                purpose === "login" ? "Sign in" : "Create account"
+                "Unda akaunti"
               )}
+            </WhatsappButton>
+            <Button type="button" variant="outline" onClick={() => setStep("phone")}>
+              Badili/Weka namba Upya
             </Button>
           </div>
         </form>

@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { SignupForm } from "@/app/signup/signup-form";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { readOrgAuthMode, type OrgAuthMode } from "@/lib/platform/org-auth-mode";
+import { resolveParishDisplayName } from "@/lib/platform/parish-branding";
 
 type ParishPublic = {
   id: string;
@@ -29,7 +30,7 @@ export default async function JoinParishPage({
   if (error || !rows?.length) notFound();
 
   const parish = rows[0] as ParishPublic;
-  const parishName = parish.display_name ?? slug;
+  const parishName = resolveParishDisplayName(parish.display_name, slug);
   const authMode = parish.auth_mode ?? readOrgAuthMode(null);
 
   return (
@@ -44,10 +45,7 @@ export default async function JoinParishPage({
               className="mx-auto mb-3 h-16 w-16 rounded-lg border object-cover"
             />
           ) : null}
-          <CardTitle>Jiunge na {parishName}</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Create your member account for this parish.
-          </p>
+          <CardTitle>Karibu {parishName} CHMS</CardTitle>
         </CardHeader>
         <CardContent>
           <SignupForm parishSlug={slug} parishName={parishName} authMode={authMode} />

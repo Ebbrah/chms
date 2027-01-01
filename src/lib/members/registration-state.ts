@@ -1,7 +1,7 @@
 import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { canFinance, canPastoral, hasRole } from "@/lib/auth/permissions";
+import { canFinance, canPastoral, hasChurchElderRights, hasRole } from "@/lib/auth/permissions";
 import type { AppRole } from "@/lib/auth/roles";
 import { getProfile, getSessionUser, getMyRoles } from "@/lib/auth/session";
 import {
@@ -31,7 +31,7 @@ function isStaffOnlyAccount(roles: AppRole[]): boolean {
     !hasRole(roles, "member") &&
     (canPastoral(roles) ||
       canFinance(roles) ||
-      hasRole(roles, "church_elder") ||
+      hasChurchElderRights(roles) ||
       hasRole(roles, "jumuiya_chairman") ||
       hasRole(roles, "committee_head") ||
       hasRole(roles, "evangelist"))

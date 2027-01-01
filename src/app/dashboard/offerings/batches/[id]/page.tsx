@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatAmountTZS } from "@/lib/format/amount";
 import { offeringBatchSlotLabel } from "@/lib/offering/weekly";
+import { classifyEnvelopePledge, envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 
 export default async function OfferingBatchDetailPage({
   params,
@@ -23,6 +24,7 @@ export default async function OfferingBatchDetailPage({
       : 1;
   const envelopePageSize = 30;
   const supabase = await createClient();
+  const pledgeLabels = envelopePledgeLabels();
 
   const { data: batch } = await supabase
     .from("offering_week_batches")
@@ -165,9 +167,10 @@ export default async function OfferingBatchDetailPage({
           });
         }
         const target = grouped.get(key)!;
-        if (typeName.includes("ahadi")) target.ahadi += amount;
-        else if (typeName.includes("jengo")) target.jengo += amount;
-        else if (typeName.includes("maendeleo") || typeName.includes("dayosisi")) target.dayosisi += amount;
+        const bucket = classifyEnvelopePledge(typeName);
+        if (bucket === "ahadi") target.ahadi += amount;
+        else if (bucket === "building") target.jengo += amount;
+        else if (bucket === "fund") target.dayosisi += amount;
         continue;
       }
       const key = offeringTypeName || "Other";
@@ -197,9 +200,10 @@ export default async function OfferingBatchDetailPage({
     }
 
     const target = grouped.get(key)!;
-    if (typeName.includes("ahadi")) target.ahadi += amount;
-    else if (typeName.includes("jengo")) target.jengo += amount;
-    else if (typeName.includes("maendeleo") || typeName.includes("dayosisi")) target.dayosisi += amount;
+    const bucket = classifyEnvelopePledge(typeName);
+    if (bucket === "ahadi") target.ahadi += amount;
+    else if (bucket === "building") target.jengo += amount;
+    else if (bucket === "fund") target.dayosisi += amount;
   }
 
   const pivotedRows = Array.from(grouped.values());
@@ -415,8 +419,8 @@ export default async function OfferingBatchDetailPage({
                   <TableHead>Date</TableHead>
                   <TableHead>Offering #</TableHead>
                   <TableHead className="text-right">Ahadi (TZS)</TableHead>
-                  <TableHead className="text-right">Jengo (TZS)</TableHead>
-                  <TableHead className="text-right">Dayosisi (TZS)</TableHead>
+                  <TableHead className="text-right">{pledgeLabels.building} (TZS)</TableHead>
+                  <TableHead className="text-right">{pledgeLabels.fundShort} (TZS)</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
