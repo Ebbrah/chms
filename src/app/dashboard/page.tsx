@@ -46,6 +46,7 @@ import { Pledge2027Dialog } from "./pledge-2027-dialog";
 import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 import { userCanAccessChairPledges } from "@/lib/auth/chair-pledges";
 import { CHAIR_PLEDGE_TITLE } from "@/lib/pledges/chair-pledges";
+import { isSingleParishDeployment } from "@/lib/deployment";
 
 /** Sub Admin has no Members screen, so the upload list has to live on Home. */
 function SubAdminUnregisteredCard({ roles }: { roles: AppRole[] }) {
@@ -112,6 +113,48 @@ function ChairPledgesAdminCard({
     </Card>
   );
 }
+
+function vitiPledgeGroupsForMember(
+  offeringNumber: string | null | undefined,
+  seeds: Array<{
+    offering_number?: string | null;
+    chair_pledge_groups?: VitiPledgeGroup | VitiPledgeGroup[] | null;
+  }>,
+) {
+  const memberKey = offeringKey(offeringNumber);
+  if (!memberKey) return [];
+  const seen = new Set<string>();
+  const groups: VitiPledgeGroup[] = [];
+  for (const seed of seeds) {
+    if (offeringKey(seed.offering_number) !== memberKey) continue;
+    const linked = seed.chair_pledge_groups;
+    const group = Array.isArray(linked) ? linked[0] : linked;
+    if (!group?.id || seen.has(group.id)) continue;
+    seen.add(group.id);
+    groups.push(group);
+  }
+  return groups;
+}
+
+function isVitiPledgeTitle(title: string) {
+  return title.toLowerCase().includes("viti");
+}
+
+function offeringKey(value: string | null | undefined) {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  const trimmed = digits.replace(/^0+/, "");
+  return trimmed || (digits ? "0" : "");
+}
+
+type VitiPledgeGroup = {
+  id: string;
+  display_name: string | null;
+  pledged_amount: number | string | null;
+  paid_cash: number | string | null;
+  paid_bank: number | string | null;
+  paid_total: number | string | null;
+  balance: number | string | null;
+};
 
 export default async function DashboardHomePage({
   searchParams,
@@ -206,6 +249,7 @@ export default async function DashboardHomePage({
     campaignPledgeTotals,
     notesRowsResult,
     otherPledgeRowsResult,
+    vitiPledgeGroupsResult,
   ] = await Promise.all([
     householdId
       ? supabase
@@ -243,6 +287,11 @@ export default async function DashboardHomePage({
           .order("pledge_date", { ascending: false })
           .limit(50)
       : Promise.resolve({ data: null }),
+    !isSingleParishDeployment() && member?.offering_number
+      ? supabase.from("chair_pledge_seeds").select(
+          "offering_number, chair_pledge_groups(id, display_name, pledged_amount, paid_cash, paid_bank, paid_total, balance)",
+        )
+      : Promise.resolve({ data: null, error: null }),
   ]);
 
   const household = householdResult.data;
@@ -282,7 +331,13 @@ export default async function DashboardHomePage({
     scope_label: n.household_id ? "Taarifa ya Jumuiya" : "Taarifa ya Kanisa",
   }));
 
-  const otherPledgeRows = otherPledgeRowsResult.data;
+  const otherPledgeRows = (otherPledgeRowsResult.data ?? []).filter(
+    (row) => !isVitiPledgeTitle(String(row.title ?? "")),
+  );
+  const vitiPledgeGroups = vitiPledgeGroupsForMember(
+    member?.offering_number,
+    vitiPledgeGroupsResult.error ? [] : (vitiPledgeGroupsResult.data ?? []),
+  );
 
   function pledgeAmount(v: string | undefined): number {
     const n = Number(String(v ?? "").replace(/,/g, "").trim());
@@ -420,12 +475,55 @@ export default async function DashboardHomePage({
           />
         </CardContent>
       </Card>
+      {vitiPledgeGroups.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Ahadi ya Viti</CardTitle>
+          </CardHeader>
+          <CardContent className="p-0">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Jina</TableHead>
+                  <TableHead className="text-right">Aliyoahidi</TableHead>
+                  <TableHead className="text-right">Taslimu</TableHead>
+                  <TableHead className="text-right">Benki</TableHead>
+                  <TableHead className="text-right">Jumla iliyolipwa</TableHead>
+                  <TableHead className="text-right">Salio</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {vitiPledgeGroups.map((row) => (
+                  <TableRow key={String(row.id)}>
+                    <TableCell>{toDisplayCaps(String(row.display_name ?? ""))}</TableCell>
+                    <TableCell className="text-right">
+                      {formatAmountTZS(Number(row.pledged_amount ?? 0))}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatAmountTZS(Number(row.paid_cash ?? 0))}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatAmountTZS(Number(row.paid_bank ?? 0))}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatAmountTZS(Number(row.paid_total ?? 0))}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatAmountTZS(Number(row.balance ?? 0))}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      ) : null}
       <Card>
         <CardHeader>
           <CardTitle>Other pledges</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
-          {(otherPledgeRows ?? []).length > 0 ? (
+          {otherPledgeRows.length > 0 ? (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -437,7 +535,7 @@ export default async function DashboardHomePage({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {(otherPledgeRows ?? []).map((o, i) => {
+                {otherPledgeRows.map((o, i) => {
                   const pledged = Number(o.amount ?? 0);
                   const paid = Number((o as { paid_amount?: number | null }).paid_amount ?? 0);
                   const balance = pledged - paid;
