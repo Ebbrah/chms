@@ -15,7 +15,7 @@ import {
 import { formatAmountTZS } from "@/lib/format/amount";
 import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 import { PLEDGE_CAMPAIGN_YEAR, type CampaignPledgeRow } from "@/lib/reports/pledge-year-reports";
-import { downloadExcelSheet, downloadPdfTable } from "./report-export";
+import { downloadExcelSheet, downloadPdfTable } from "@/lib/export/download-table";
 
 function money(n: number) {
   return formatAmountTZS(n);

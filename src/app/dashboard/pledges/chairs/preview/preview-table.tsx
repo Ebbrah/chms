@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/table";
 import { formatAmountTZS } from "@/lib/format/amount";
 import { formatAmountInputDisplay } from "@/lib/format/currency-input";
+import { ChairPledgeExportButtons } from "../chairs-export-buttons";
 
 export function ChairPledgePreviewTable({ rows }: { rows: ChairPledgeSeedRow[] }) {
   const router = useRouter();
@@ -113,11 +114,15 @@ export function ChairPledgePreviewTable({ rows }: { rows: ChairPledgeSeedRow[] }
 
   return (
     <div className="space-y-3">
-      <Input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search name or offering number"
-      />
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search name or offering number"
+          className="sm:max-w-xs"
+        />
+        <ChairPledgeExportButtons rows={filtered} />
+      </div>
       <div className="overflow-x-auto rounded-md border">
         <Table>
           <TableHeader>

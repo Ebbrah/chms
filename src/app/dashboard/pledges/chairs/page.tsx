@@ -5,13 +5,22 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChairPledgeUploadClient } from "./upload-client";
 import { ChairPledgePaymentForm } from "./payment-form";
+import { ChairPledgeExportButtons } from "./chairs-export-buttons";
 import { CHAIR_PLEDGE_TITLE } from "@/lib/pledges/chair-pledges";
+import { loadChairPledgePreviewRows } from "@/lib/pledges/load-chair-pledge-rows";
+import { createClient } from "@/lib/supabase/server";
+import { getMyOrgId } from "@/lib/auth/session";
 
 export default async function ChairPledgesPage() {
   const access = await userCanAccessChairPledges();
   if (!access.allowed) redirect("/dashboard");
 
   const canUpload = access.canUpload;
+  const supabase = await createClient();
+  const orgId = await getMyOrgId();
+  const { rows: exportRows } = orgId
+    ? await loadChairPledgePreviewRows(supabase, orgId)
+    : { rows: [] };
 
   return (
     <div className="space-y-6">
@@ -23,9 +32,12 @@ export default async function ChairPledgesPage() {
             their dashboard.
           </p>
         </div>
-        <Button variant="outline" asChild>
-          <Link href="/dashboard/pledges/chairs/preview">Preview uploaded seeds</Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <ChairPledgeExportButtons rows={exportRows} />
+          <Button variant="outline" asChild>
+            <Link href="/dashboard/pledges/chairs/preview">Preview uploaded seeds</Link>
+          </Button>
+        </div>
       </div>
 
       {canUpload ? (

@@ -17,6 +17,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { TableExportButtons } from "@/components/export/table-export-buttons";
+import { downloadExcelSheet, downloadPdfTable } from "@/lib/export/download-table";
 
 type ProfileRow = {
   id: string;
@@ -59,18 +61,62 @@ export function MembersTable({
         <div className="text-sm text-muted-foreground">
           Showing {filtered.length} of {profiles.length}
         </div>
-        <div className="flex w-full flex-col gap-2 sm:w-[360px] sm:flex-row sm:items-center">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <Input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search by name…"
             aria-label="Search members by name"
+            className="sm:w-[260px]"
           />
           {q.trim() ? (
             <Button variant="outline" onClick={() => setQ("")} type="button">
               Clear
             </Button>
           ) : null}
+          <TableExportButtons
+            disabled={filtered.length === 0}
+            onExcel={async () => {
+              await downloadExcelSheet(
+                "Members",
+                "members.xlsx",
+                [
+                  { header: "Name", key: "name", width: 28 },
+                  { header: "Email", key: "email", width: 28 },
+                  { header: "Phone", key: "phone", width: 16 },
+                  { header: "Offering no.", key: "offeringNumber", width: 14 },
+                  { header: "Status", key: "status", width: 16 },
+                ],
+                filtered.map((p) => {
+                  const m = membersByUser[p.id];
+                  return {
+                    name: toDisplayCaps(p.full_name),
+                    email: m?.email ?? p.email ?? "—",
+                    phone: m?.phone ?? p.phone ?? "—",
+                    offeringNumber: m?.offering_number ?? "Not assigned",
+                    status: m?.status ?? "pending_profile",
+                  };
+                }),
+              );
+            }}
+            onPdf={async () => {
+              await downloadPdfTable(
+                "Members",
+                "members.pdf",
+                ["Name", "Email", "Phone", "Offering no.", "Status"],
+                filtered.map((p) => {
+                  const m = membersByUser[p.id];
+                  return [
+                    toDisplayCaps(p.full_name),
+                    m?.email ?? p.email ?? "—",
+                    m?.phone ?? p.phone ?? "—",
+                    m?.offering_number ?? "Not assigned",
+                    m?.status ?? "pending_profile",
+                  ];
+                }),
+              );
+            }}
+          />
         </div>
       </div>
 

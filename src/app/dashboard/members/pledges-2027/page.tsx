@@ -1,20 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableFooter,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { createClient } from "@/lib/supabase/server";
 import { getMyRoles } from "@/lib/auth/session";
 import { canFinance, hasRole } from "@/lib/auth/permissions";
 import { userHeadsPlanningCommittee } from "@/lib/auth/planning-committee";
-import { formatAmountTZS } from "@/lib/format/amount";
 import {
   PLEDGE_CAMPAIGN_YEAR,
   asMemberDetails,
@@ -23,6 +13,7 @@ import {
 import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CampaignPledgeImportClient } from "./import-client";
+import { Pledges2027Table } from "./pledges-table";
 
 type MemberPledgeRow = {
   id: string;
@@ -39,16 +30,6 @@ const PAGE_SIZE = 1000;
 function amountNumber(value: string): number {
   const n = Number(String(value).replace(/,/g, "").trim());
   return Number.isFinite(n) ? n : 0;
-}
-
-function formatSubmitted(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Africa/Dar_es_Salaam",
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
 }
 
 function statusLabel(status: string | null, offeringNumber: string | null): string {
@@ -126,15 +107,6 @@ export default async function Pledges2027Page() {
     return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
   });
 
-  const totals = rows.reduce(
-    (sum, row) => ({
-      ahadi: sum.ahadi + row.ahadi,
-      jengo: sum.jengo + row.jengo,
-      dayosisi: sum.dayosisi + row.dayosisi,
-    }),
-    { ahadi: 0, jengo: 0, dayosisi: 0 },
-  );
-
   const pledgeLabels = envelopePledgeLabels();
 
   return (
@@ -148,9 +120,11 @@ export default async function Pledges2027Page() {
             {PLEDGE_CAMPAIGN_YEAR}.
           </p>
         </div>
-        <Button variant="outline" asChild>
-          <Link href="/dashboard/members">Back to members</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link href="/dashboard/members">Back to members</Link>
+          </Button>
+        </div>
       </div>
 
       <Card>
@@ -165,44 +139,7 @@ export default async function Pledges2027Page() {
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">No {PLEDGE_CAMPAIGN_YEAR} pledges yet.</p>
       ) : (
-        <div className="overflow-x-auto rounded-md border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Offering no.</TableHead>
-                <TableHead>Phone</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Submitted</TableHead>
-                <TableHead className="text-right">{pledgeLabels.ahadi}</TableHead>
-                <TableHead className="text-right">{pledgeLabels.building}</TableHead>
-                <TableHead className="text-right">{pledgeLabels.fundShort}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell>{row.name}</TableCell>
-                  <TableCell>{row.offeringNumber}</TableCell>
-                  <TableCell>{row.phone}</TableCell>
-                  <TableCell>{row.status}</TableCell>
-                  <TableCell>{formatSubmitted(row.submittedAt)}</TableCell>
-                  <TableCell className="text-right">{formatAmountTZS(row.ahadi)}</TableCell>
-                  <TableCell className="text-right">{formatAmountTZS(row.jengo)}</TableCell>
-                  <TableCell className="text-right">{formatAmountTZS(row.dayosisi)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-            <TableFooter>
-              <TableRow>
-                <TableCell colSpan={5}>Total</TableCell>
-                <TableCell className="text-right">{formatAmountTZS(totals.ahadi)}</TableCell>
-                <TableCell className="text-right">{formatAmountTZS(totals.jengo)}</TableCell>
-                <TableCell className="text-right">{formatAmountTZS(totals.dayosisi)}</TableCell>
-              </TableRow>
-            </TableFooter>
-          </Table>
-        </div>
+        <Pledges2027Table rows={rows} labels={pledgeLabels} />
       )}
     </div>
   );
