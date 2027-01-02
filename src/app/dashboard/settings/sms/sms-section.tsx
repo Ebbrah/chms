@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { sendChurchSms, sendQueuedChurchSms, updateSmsOptIn } from "@/lib/actions/sms";
+import { broadcastParishPledgeSms, sendChurchSms, sendQueuedChurchSms, updateSmsOptIn } from "@/lib/actions/sms";
 import { SubmitButton } from "@/components/ui/action-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,6 +28,7 @@ export function SmsSection({
   const [optIn, setOptIn] = useState(smsOptIn);
   const [submitting, setSubmitting] = useState(false);
   const [flushing, setFlushing] = useState(false);
+  const [broadcasting, setBroadcasting] = useState<"campaign-2027" | "history-2026" | null>(null);
 
   async function onToggle(checked: boolean) {
     setOptIn(checked);
@@ -54,6 +55,25 @@ export function SmsSection({
       }
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function onBroadcast(kind: "campaign-2027" | "history-2026") {
+    if (broadcasting || flushing) return;
+    setBroadcasting(kind);
+    setMsg(null);
+    try {
+      const res = await broadcastParishPledgeSms(kind);
+      if ("error" in res && res.error) setMsg(res.error);
+      else if ("ok" in res) {
+        setMsg(
+          `Queued ${res.queued} SMS, sent ${res.sent} now, ${res.failed} failed. ` +
+            `If more remain queued, press Send queued SMS.`,
+        );
+      }
+      router.refresh();
+    } finally {
+      setBroadcasting(null);
     }
   }
 
@@ -160,6 +180,34 @@ export function SmsSection({
               Send
             </SubmitButton>
           </form>
+        </CardContent>
+      </Card>
+
+      <Card className="lg:col-span-2">
+        <CardHeader>
+          <CardTitle className="text-base">Send to all members</CardTitle>
+          <CardDescription>
+            Each member with a phone number gets one SMS. Envelope names follow this parish (Ahadi / Jengo /
+            Maendeleo ya Dayosisi, or Uwakili / Mfuko wa Elimu). The first 20 go out immediately; press Send
+            queued SMS for the rest. Keep the gateway phone online.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2 sm:flex-row">
+          <Button
+            type="button"
+            disabled={!configured || broadcasting !== null || flushing}
+            onClick={() => void onBroadcast("campaign-2027")}
+          >
+            {broadcasting === "campaign-2027" ? "Inaendelea…" : "Send 2027 pledge SMS to all"}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={!configured || broadcasting !== null || flushing}
+            onClick={() => void onBroadcast("history-2026")}
+          >
+            {broadcasting === "history-2026" ? "Inaendelea…" : "Send 2026 pledged / paid / balance SMS"}
+          </Button>
         </CardContent>
       </Card>
 

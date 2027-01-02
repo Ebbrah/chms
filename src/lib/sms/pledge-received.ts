@@ -1,40 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizePhoneE164 } from "@/lib/auth/phone";
-import { PLEDGE_CAMPAIGN_YEAR, type PledgeAmounts } from "@/lib/members/annual-pledges";
-import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
-import { resolveSmsSenderName } from "@/lib/sms/sender-name";
+import { type PledgeAmounts } from "@/lib/members/annual-pledges";
 import { sendAndLogSms } from "@/lib/sms/send-and-log";
-
-function smsMoney(value: string | number): string {
-  const n = Number(String(value ?? "").replace(/,/g, "").trim());
-  if (!Number.isFinite(n)) return "0";
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(Math.round(n));
-}
-
-export function buildCampaignPledgeReceivedSms(params: {
-  senderName: string;
-  offeringNumber: string;
-  amounts: PledgeAmounts;
-}): string {
-  const labels = envelopePledgeLabels();
-  const offering = params.offeringNumber.trim() || "haijapewa";
-  return (
-    `${params.senderName}: Tumepokea ahadi yako ya mwaka ${PLEDGE_CAMPAIGN_YEAR}. ` +
-    `Namba yako ya sadaka ni ${offering}. ` +
-    `${labels.ahadi} ${smsMoney(params.amounts.ahadi)}, ` +
-    `${labels.building} ${smsMoney(params.amounts.jengo)}, ` +
-    `${labels.fundFull} ${smsMoney(params.amounts.dayosisi)}. Asante.`
-  );
-}
-
-async function loadOrgSenderName(supabase: SupabaseClient, orgId: string): Promise<string> {
-  const { data } = await supabase
-    .from("organizations")
-    .select("display_name, name")
-    .eq("id", orgId)
-    .maybeSingle();
-  return resolveSmsSenderName(String(data?.display_name ?? data?.name ?? ""));
-}
+import { buildCampaignPledgeReceivedSms, smsPersonName } from "@/lib/sms/templates";
 
 export async function resolveMemberSmsPhone(
   supabase: SupabaseClient,
@@ -48,12 +16,28 @@ export async function resolveMemberSmsPhone(
   return normalizePhoneE164(String(data?.phone ?? ""));
 }
 
+async function resolveMemberSmsName(
+  supabase: SupabaseClient,
+  params: { name?: string | null; userId?: string | null; details?: Record<string, unknown> },
+): Promise<string> {
+  const fromArg = smsPersonName(params.name);
+  if (fromArg !== "ndugu") return fromArg;
+  const fromDetails = smsPersonName(String(params.details?.full_name ?? ""));
+  if (fromDetails !== "ndugu") return fromDetails;
+  const userId = String(params.userId ?? "").trim();
+  if (!userId) return "ndugu";
+  const { data } = await supabase.from("profiles").select("full_name").eq("id", userId).maybeSingle();
+  return smsPersonName(data?.full_name);
+}
+
 /** Receipt SMS after a 2027 pledge is stored. Never throws; pledge save must still succeed. */
 export async function notifyCampaignPledgeReceived(params: {
   supabase: SupabaseClient;
   orgId: string;
   phone?: string | null;
   userId?: string | null;
+  name?: string | null;
+  details?: Record<string, unknown>;
   offeringNumber?: string | null;
   amounts: PledgeAmounts;
   createdBy?: string | null;
@@ -65,9 +49,13 @@ export async function notifyCampaignPledgeReceived(params: {
       userId: params.userId,
     });
     if (!to) return;
-    const senderName = await loadOrgSenderName(params.supabase, params.orgId);
+    const name = await resolveMemberSmsName(params.supabase, {
+      name: params.name,
+      userId: params.userId,
+      details: params.details,
+    });
     const body = buildCampaignPledgeReceivedSms({
-      senderName,
+      name,
       offeringNumber: String(params.offeringNumber ?? ""),
       amounts: params.amounts,
     });

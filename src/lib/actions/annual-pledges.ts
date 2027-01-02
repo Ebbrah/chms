@@ -5,13 +5,12 @@ import { createClient } from "@/lib/supabase/server";
 import {
   applyCampaignPledgeIfDue,
   asMemberDetails,
-  hasSubmittedPledgeYear,
   normalizePledgeAmount,
-  PLEDGE_CAMPAIGN_YEAR,
   withSubmittedCampaignPledge,
   type PledgeAmounts,
 } from "@/lib/members/annual-pledges";
 import { notifyCampaignPledgeReceived } from "@/lib/sms/pledge-received";
+import { getMyOrgId } from "@/lib/auth/session";
 
 /**
  * Promote a stored 2027 pledge onto the member profile once that year has started.
@@ -71,7 +70,6 @@ export async function submitPledge2027(formData: FormData) {
   }
 
   const details = asMemberDetails(member.member_details);
-  const firstSubmit = !hasSubmittedPledgeYear(details, PLEDGE_CAMPAIGN_YEAR);
   const next = withSubmittedCampaignPledge(details, amounts);
   const { error } = await supabase
     .from("members")
@@ -81,12 +79,14 @@ export async function submitPledge2027(formData: FormData) {
 
   if (error) return { error: error.message } as const;
 
-  if (firstSubmit && member.org_id) {
+  const orgId = String(member.org_id ?? (await getMyOrgId()) ?? "");
+  if (orgId) {
     await notifyCampaignPledgeReceived({
       supabase,
-      orgId: String(member.org_id),
+      orgId,
       phone: member.phone,
       userId: member.user_id,
+      details,
       offeringNumber: member.offering_number,
       amounts,
       createdBy: user.id,

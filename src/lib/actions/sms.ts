@@ -2,10 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getMyOrgId, getMyRoles } from "@/lib/auth/session";
+import { getMyOrgId, getMyRoles, getSessionUser } from "@/lib/auth/session";
 import { canFinance, canManageRoles } from "@/lib/auth/permissions";
 import { normalizePhoneE164 } from "@/lib/auth/phone";
 import { sendAndLogSms, dispatchQueuedSms } from "@/lib/sms/send-and-log";
+import { queueParishPledgeBroadcast, type BroadcastKind } from "@/lib/sms/broadcast";
 
 export async function updateSmsOptIn(optIn: boolean) {
   const supabase = await createClient();
@@ -64,4 +65,25 @@ export async function sendQueuedChurchSms() {
   const result = await dispatchQueuedSms(supabase, orgId);
   revalidatePath("/dashboard/settings/sms");
   return { ok: true as const, ...result };
+}
+
+export async function broadcastParishPledgeSms(kind: BroadcastKind) {
+  const roles = await getMyRoles();
+  if (!canFinance(roles) && !canManageRoles(roles)) return { error: "Unauthorized" };
+  const orgId = await getMyOrgId();
+  if (!orgId) return { error: "No organization" };
+  const supabase = await createClient();
+  const user = await getSessionUser();
+  try {
+    const result = await queueParishPledgeBroadcast({
+      supabase,
+      orgId,
+      createdBy: user?.id ?? null,
+      kind,
+    });
+    revalidatePath("/dashboard/settings/sms");
+    return { ok: true as const, ...result };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Could not queue SMS." };
+  }
 }

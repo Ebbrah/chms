@@ -1,5 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendSms } from "@/lib/sms/client";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+/** Members cannot insert sms_messages under RLS; service role can. */
+function smsDb(fallback: SupabaseClient): SupabaseClient {
+  try {
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) return createAdminClient();
+  } catch {
+    // fall through
+  }
+  return fallback;
+}
 
 export async function sendAndLogSms(params: {
   supabase: SupabaseClient;
@@ -9,7 +20,8 @@ export async function sendAndLogSms(params: {
   createdBy?: string | null;
   sendNow?: boolean;
 }): Promise<{ ok: true } | { ok: false; error: string }> {
-  const { data: inserted, error: insErr } = await params.supabase
+  const db = smsDb(params.supabase);
+  const { data: inserted, error: insErr } = await db
     .from("sms_messages")
     .insert({
       org_id: params.orgId,
@@ -24,7 +36,7 @@ export async function sendAndLogSms(params: {
     return { ok: false, error: insErr?.message ?? "Could not log SMS" };
   }
   if (params.sendNow === false) return { ok: true };
-  return dispatchLoggedSms(params.supabase, inserted.id);
+  return dispatchLoggedSms(db, inserted.id);
 }
 
 export async function dispatchLoggedSms(
@@ -66,7 +78,8 @@ export async function dispatchQueuedSms(
   orgId: string,
   limit = QUEUE_BATCH,
 ): Promise<{ sent: number; failed: number }> {
-  const { data } = await supabase
+  const db = smsDb(supabase);
+  const { data } = await db
     .from("sms_messages")
     .select("id")
     .eq("org_id", orgId)
@@ -76,7 +89,7 @@ export async function dispatchQueuedSms(
   let sent = 0;
   let failed = 0;
   for (const row of data ?? []) {
-    const res = await dispatchLoggedSms(supabase, String(row.id));
+    const res = await dispatchLoggedSms(db, String(row.id));
     if (res.ok) sent += 1;
     else failed += 1;
   }

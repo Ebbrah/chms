@@ -15,9 +15,7 @@ import {
 } from "@/lib/members/ensure-parish-profile";
 import { loadLinkedMemberRow } from "@/lib/members/load-linked-member";
 import {
-  hasSubmittedPledgeYear,
   normalizePledgeAmount,
-  PLEDGE_CAMPAIGN_YEAR,
   withSubmittedCampaignPledge,
 } from "@/lib/members/annual-pledges";
 import { notifyCampaignPledgeReceived } from "@/lib/sms/pledge-received";
@@ -605,16 +603,17 @@ async function upsertMemberForUserInner(
   revalidatePath("/dashboard");
 
   if (mode === "onboarding") {
-    const alreadyCampaign = hasSubmittedPledgeYear(oldDetails, PLEDGE_CAMPAIGN_YEAR);
     const ahadi = normalizePledgeAmount(formData.get("pledge_1"));
     const jengo = normalizePledgeAmount(formData.get("pledge_2"));
     const dayosisi = normalizePledgeAmount(formData.get("pledge_3"));
-    if (!alreadyCampaign && ahadi.ok && jengo.ok && dayosisi.ok) {
+    if (ahadi.ok && jengo.ok && dayosisi.ok) {
       await notifyCampaignPledgeReceived({
         supabase,
         orgId,
         phone,
         userId,
+        name: resolvedDisplayName,
+        details: nextMemberDetails,
         offeringNumber: offering_number,
         amounts: { ahadi: ahadi.value, jengo: jengo.value, dayosisi: dayosisi.value },
         createdBy: userId,
@@ -1116,12 +1115,13 @@ export async function savePaperMemberRegistration(formData: FormData) {
     });
     if ("error" in synced) return synced;
 
-    if (campaignTotal > 0 && !hasSubmittedPledgeYear(oldRaw, PLEDGE_CAMPAIGN_YEAR)) {
+    if (campaignTotal > 0) {
       const sessionUser = await getSessionUser();
       await notifyCampaignPledgeReceived({
         supabase,
         orgId,
         phone,
+        name: fullName,
         offeringNumber,
         amounts: { ahadi: ahadi.value, jengo: jengo.value, dayosisi: dayosisi.value },
         createdBy: sessionUser?.id ?? null,

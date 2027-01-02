@@ -1,6 +1,11 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { asMemberDetails, readCampaignPledgeSubmission } from "@/lib/members/annual-pledges";
+import { notifyCampaignPledgeReceived } from "@/lib/sms/pledge-received";
+import { sendAndLogSms } from "@/lib/sms/send-and-log";
+import { buildCampaignInviteSms } from "@/lib/sms/templates";
+import { normalizePhoneE164 } from "@/lib/auth/phone";
 
 type AdminClient = ReturnType<typeof createAdminClient>;
 
@@ -39,6 +44,7 @@ export async function linkOfferingCardToUser(input: {
   if (existing?.id && !existing.user_id) {
     const claimed = await claimMember(admin, existing.id, input);
     if (claimed.error) return { error: claimed.error };
+    await notifyNewMemberSms(admin, input);
     return { ok: true };
   }
 
@@ -66,7 +72,10 @@ export async function linkOfferingCardToUser(input: {
     },
   });
 
-  if (!error) return { ok: true };
+  if (!error) {
+    await notifyNewMemberSms(admin, input);
+    return { ok: true };
+  }
 
   // A parallel insert or an existing card row can hit the offering-number unique index.
   if (error.code === "23505") {
@@ -77,6 +86,7 @@ export async function linkOfferingCardToUser(input: {
     if (again?.id && !again.user_id) {
       const claimed = await claimMember(admin, again.id, input);
       if (claimed.error) return { error: claimed.error };
+      await notifyNewMemberSms(admin, input);
       return { ok: true };
     }
     if (again?.user_id === input.userId) return { ok: true };
@@ -198,6 +208,56 @@ function escapeIlikeExact(value: string) {
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
+}
+
+async function notifyNewMemberSms(
+  admin: AdminClient,
+  input: {
+    userId: string;
+    orgId: string;
+    offeringNumber: string;
+    fullName: string;
+    phone?: string | null;
+  },
+) {
+  try {
+    const { data: member } = await admin
+      .from("members")
+      .select("phone, offering_number, member_details, user_id")
+      .eq("org_id", input.orgId)
+      .eq("user_id", input.userId)
+      .maybeSingle();
+    const details = asMemberDetails(member?.member_details);
+    const submission = readCampaignPledgeSubmission(details);
+    const phone =
+      normalizePhoneE164(String(input.phone ?? "")) ??
+      normalizePhoneE164(String(member?.phone ?? ""));
+    if (!phone) return;
+    if (submission) {
+      await notifyCampaignPledgeReceived({
+        supabase: admin,
+        orgId: input.orgId,
+        phone,
+        userId: input.userId,
+        name: input.fullName,
+        details,
+        offeringNumber: String(member?.offering_number ?? input.offeringNumber),
+        amounts: submission.amounts,
+        createdBy: input.userId,
+      });
+      return;
+    }
+    await sendAndLogSms({
+      supabase: admin,
+      orgId: input.orgId,
+      to: phone,
+      body: buildCampaignInviteSms(input.fullName),
+      createdBy: input.userId,
+      sendNow: true,
+    });
+  } catch (e) {
+    console.warn("notifyNewMemberSms", e);
+  }
 }
 
 function textOrNull(row: Record<string, unknown> | null, key: string): string | null {
