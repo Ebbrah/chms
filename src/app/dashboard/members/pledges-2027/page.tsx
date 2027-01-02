@@ -21,6 +21,8 @@ import {
   readCampaignPledgeSubmission,
 } from "@/lib/members/annual-pledges";
 import { envelopePledgeLabels } from "@/lib/offering/envelope-pledges";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CampaignPledgeImportClient } from "./import-client";
 
 type MemberPledgeRow = {
   id: string;
@@ -150,6 +152,15 @@ export default async function Pledges2027Page() {
           <Link href="/dashboard/members">Back to members</Link>
         </Button>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Fill {PLEDGE_CAMPAIGN_YEAR} pledges from Excel</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <CampaignPledgeImportClient />
+        </CardContent>
+      </Card>
 
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">No {PLEDGE_CAMPAIGN_YEAR} pledges yet.</p>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getMyRoles } from "@/lib/auth/session";
-import { canFinance } from "@/lib/auth/permissions";
+import { canFinance, canViewCampaignPledgesNav } from "@/lib/auth/permissions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { MemberSeedImportClient } from "./seed-import-client";
@@ -26,6 +26,18 @@ export default async function MemberSeedImportPage() {
           <CardTitle className="text-lg">Upload .xlsx</CardTitle>
         </CardHeader>
         <CardContent>
+          <p className="mb-4 text-sm text-muted-foreground">
+            This upload replaces or upserts the congregation seed list. To add only{" "}
+            2027 Ahadi / Jengo / Dayosisi without changing the current list, use{" "}
+            {canViewCampaignPledgesNav(roles) ? (
+              <Link href="/dashboard/members/pledges-2027" className="underline">
+                2027 pledges
+              </Link>
+            ) : (
+              "2027 pledges"
+            )}
+            .
+          </p>
           <MemberSeedImportClient />
         </CardContent>
       </Card>
