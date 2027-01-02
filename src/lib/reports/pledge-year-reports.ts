@@ -80,25 +80,25 @@ async function loadPaged<T>(
 }
 
 async function loadMembers(supabase: SupabaseClient): Promise<MemberRow[]> {
-  return loadPaged((from, to) =>
-    supabase
+  return loadPaged(async (from, to) => {
+    const res = await supabase
       .from("members")
       .select("id, user_id, offering_number, member_details")
       .order("created_at", { ascending: false })
-      .range(from, to)
-      .then((res) => ({ data: (res.data ?? null) as MemberRow[] | null, error: res.error })),
-  );
+      .range(from, to);
+    return { data: (res.data ?? null) as MemberRow[] | null, error: res.error };
+  });
 }
 
 async function loadSeeds(supabase: SupabaseClient): Promise<SeedRow[]> {
-  return loadPaged((from, to) =>
-    supabase
+  return loadPaged(async (from, to) => {
+    const res = await supabase
       .from("member_seeds")
       .select("id, offering_number, full_name, pledge_ahadi, pledge_jengo, pledge_dayosisi, raw")
       .order("created_at", { ascending: false })
-      .range(from, to)
-      .then((res) => ({ data: (res.data ?? null) as SeedRow[] | null, error: res.error })),
-  );
+      .range(from, to);
+    return { data: (res.data ?? null) as SeedRow[] | null, error: res.error };
+  });
 }
 
 async function loadNamesByUserId(supabase: SupabaseClient, userIds: string[]) {
@@ -117,16 +117,16 @@ async function loadNamesByUserId(supabase: SupabaseClient, userIds: string[]) {
 async function loadPaidByMember(supabase: SupabaseClient, year: number) {
   const { start, end } = yearBoundsIso(year);
   const paid = new Map<string, { ahadi: number; jengo: number; dayosisi: number }>();
-  const rows = await loadPaged((from, to) =>
-    supabase
+  const rows = await loadPaged(async (from, to) => {
+    const res = await supabase
       .from("offerings")
       .select("member_id, amount, offering_types(name)")
       .gte("received_at", start)
       .lt("received_at", end)
       .order("received_at", { ascending: true })
-      .range(from, to)
-      .then((res) => ({ data: res.data, error: res.error })),
-  );
+      .range(from, to);
+    return { data: res.data, error: res.error };
+  });
   for (const row of rows) {
     const memberId = String(row.member_id ?? "");
     if (!memberId) continue;
