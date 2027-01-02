@@ -96,11 +96,6 @@ export function SmsSection({
       <Card className={configured ? "lg:col-span-2" : "border-amber-500/40 lg:col-span-2"}>
         <CardHeader>
           <CardTitle className="text-base">Phone bulk SMS (until a provider API)</CardTitle>
-          <CardDescription>
-            Status: {providerLabel}. Messages start with <span className="font-medium">{senderName}</span>.
-            Recipients still see your real phone number as the SMS sender until a licensed bulk API
-            registers a sender ID.
-          </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground">
           <ol className="list-decimal space-y-2 pl-5">
@@ -186,11 +181,6 @@ export function SmsSection({
       <Card className="lg:col-span-2">
         <CardHeader>
           <CardTitle className="text-base">Send to all members</CardTitle>
-          <CardDescription>
-            Each member with a phone number gets one SMS. Envelope names follow this parish (Ahadi / Jengo /
-            Maendeleo ya Dayosisi, or Uwakili / Mfuko wa Elimu). The first 20 go out immediately; press Send
-            queued SMS for the rest. Keep the gateway phone online.
-          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2 sm:flex-row">
           <Button
