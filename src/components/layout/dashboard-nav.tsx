@@ -174,7 +174,7 @@ const links: {
   {
     href: "/dashboard/reports",
     label: "Reports",
-    visible: (r) => canViewJumuiyaReports(r),
+    visible: (r) => canViewJumuiyaReports(r) || canViewCampaignPledgesNav(r),
   },
   {
     href: "/dashboard/settings/roles",
