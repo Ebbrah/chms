@@ -1,5 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { getProfile } from "@/lib/auth/session";
+import { getSmsProvider, isSmsConfigured, smsProviderLabel } from "@/lib/sms/config";
+import { defaultSmsSenderName, resolveSmsSenderName } from "@/lib/sms/sender-name";
+import { getCurrentParishBranding } from "@/lib/platform/parish-branding";
 import {
   Table,
   TableBody,
@@ -13,18 +16,27 @@ import { SmsSection } from "./sms-section";
 export default async function SmsSettingsPage() {
   const supabase = await createClient();
   const profile = await getProfile();
+  const branding = await getCurrentParishBranding();
+  const senderName = resolveSmsSenderName(branding?.displayName) || defaultSmsSenderName();
   const { data: log } = await supabase
     .from("sms_messages")
     .select("*")
     .order("created_at", { ascending: false })
     .limit(50);
+  const queuedCount = (log ?? []).filter((m) => String(m.status) === "queued").length;
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">SMS</h1>
       </div>
-      <SmsSection smsOptIn={Boolean(profile?.sms_opt_in)} />
+      <SmsSection
+        smsOptIn={Boolean(profile?.sms_opt_in)}
+        configured={isSmsConfigured()}
+        providerLabel={smsProviderLabel(getSmsProvider())}
+        senderName={senderName}
+        queuedCount={queuedCount}
+      />
       <div className="rounded-md border border-border">
         <Table>
           <TableHeader>

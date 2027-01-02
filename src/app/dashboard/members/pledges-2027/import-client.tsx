@@ -176,6 +176,9 @@ export function CampaignPledgeImportClient() {
           (res.skippedEmpty ? `, ${res.skippedEmpty} with no amounts` : "") +
           (res.unmatched ? `, ${res.unmatched} offering numbers not found` : "") +
           (res.invalid ? `, ${res.invalid} invalid amount row(s)` : "") +
+          (res.smsQueued
+            ? `. Receipt SMS queued for ${res.smsQueued} member(s) with a phone number`
+            : "") +
           ". 2026 amounts were not replaced.",
       );
       setRows([]);

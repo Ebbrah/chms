@@ -2,7 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { sendSmsViaTwilio } from "@/lib/sms/client";
+import { getMyOrgId, getMyRoles } from "@/lib/auth/session";
+import { canFinance, canManageRoles } from "@/lib/auth/permissions";
+import { normalizePhoneE164 } from "@/lib/auth/phone";
+import { sendAndLogSms, dispatchQueuedSms } from "@/lib/sms/send-and-log";
 
 export async function updateSmsOptIn(optIn: boolean) {
   const supabase = await createClient();
@@ -33,41 +36,32 @@ export async function sendChurchSms(formData: FormData) {
     .single();
   if (!profile?.org_id) return { error: "No organization" };
 
-  const to = String(formData.get("to") || "").trim();
+  const toRaw = String(formData.get("to") || "").trim();
   const body = String(formData.get("body") || "").trim();
-  if (!to || !body) return { error: "Phone and message required" };
+  if (!toRaw || !body) return { error: "Phone and message required" };
+  const to = normalizePhoneE164(toRaw) ?? toRaw;
 
-  const { data: inserted, error: insErr } = await supabase
-    .from("sms_messages")
-    .insert({
-      org_id: profile.org_id,
-      to_phone: to,
-      body,
-      status: "queued",
-      created_by: user.id,
-    })
-    .select("id")
-    .single();
-  if (insErr || !inserted) return { error: insErr?.message ?? "Log failed" };
-
-  const result = await sendSmsViaTwilio({ to, body });
-  if (!result.ok) {
-    await supabase
-      .from("sms_messages")
-      .update({ status: "failed", error: result.error })
-      .eq("id", inserted.id);
-    return { error: result.error };
-  }
-
-  await supabase
-    .from("sms_messages")
-    .update({
-      status: "sent",
-      provider_id: result.providerId ?? null,
-      sent_at: new Date().toISOString(),
-    })
-    .eq("id", inserted.id);
+  const result = await sendAndLogSms({
+    supabase,
+    orgId: profile.org_id,
+    to,
+    body,
+    createdBy: user.id,
+    sendNow: true,
+  });
+  if (!result.ok) return { error: result.error };
 
   revalidatePath("/dashboard/settings/sms");
   return { ok: true };
+}
+
+export async function sendQueuedChurchSms() {
+  const roles = await getMyRoles();
+  if (!canFinance(roles) && !canManageRoles(roles)) return { error: "Unauthorized" };
+  const orgId = await getMyOrgId();
+  if (!orgId) return { error: "No organization" };
+  const supabase = await createClient();
+  const result = await dispatchQueuedSms(supabase, orgId);
+  revalidatePath("/dashboard/settings/sms");
+  return { ok: true as const, ...result };
 }

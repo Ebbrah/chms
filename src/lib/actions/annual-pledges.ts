@@ -5,10 +5,13 @@ import { createClient } from "@/lib/supabase/server";
 import {
   applyCampaignPledgeIfDue,
   asMemberDetails,
+  hasSubmittedPledgeYear,
   normalizePledgeAmount,
+  PLEDGE_CAMPAIGN_YEAR,
   withSubmittedCampaignPledge,
   type PledgeAmounts,
 } from "@/lib/members/annual-pledges";
+import { notifyCampaignPledgeReceived } from "@/lib/sms/pledge-received";
 
 /**
  * Promote a stored 2027 pledge onto the member profile once that year has started.
@@ -58,7 +61,7 @@ export async function submitPledge2027(formData: FormData) {
 
   const { data: member, error: readError } = await supabase
     .from("members")
-    .select("id, user_id, member_details")
+    .select("id, user_id, org_id, phone, offering_number, member_details")
     .eq("id", memberId)
     .maybeSingle();
 
@@ -67,7 +70,9 @@ export async function submitPledge2027(formData: FormData) {
     return { error: "Huwezi kuhifadhi ahadi ya mwanachama mwingine." } as const;
   }
 
-  const next = withSubmittedCampaignPledge(asMemberDetails(member.member_details), amounts);
+  const details = asMemberDetails(member.member_details);
+  const firstSubmit = !hasSubmittedPledgeYear(details, PLEDGE_CAMPAIGN_YEAR);
+  const next = withSubmittedCampaignPledge(details, amounts);
   const { error } = await supabase
     .from("members")
     .update({ member_details: next })
@@ -75,6 +80,18 @@ export async function submitPledge2027(formData: FormData) {
     .eq("user_id", user.id);
 
   if (error) return { error: error.message } as const;
+
+  if (firstSubmit && member.org_id) {
+    await notifyCampaignPledgeReceived({
+      supabase,
+      orgId: String(member.org_id),
+      phone: member.phone,
+      userId: member.user_id,
+      offeringNumber: member.offering_number,
+      amounts,
+      createdBy: user.id,
+    });
+  }
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/my-profile");

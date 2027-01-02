@@ -1,9 +1,10 @@
 /**
- * Server-side SMS via Twilio REST (no SDK). Set TWILIO_* env vars on Vercel.
+ * Outbound SMS. Phone gateway first; Twilio (or another bulk API) when configured.
  */
-export type SmsResult =
-  | { ok: true; providerId?: string }
-  | { ok: false; error: string };
+import { getSmsProvider, type SmsResult } from "@/lib/sms/config";
+import { sendSmsViaAndroidGateway } from "@/lib/sms/android-gateway";
+
+export type { SmsResult };
 
 export async function sendSmsViaTwilio(params: {
   to: string;
@@ -38,4 +39,11 @@ export async function sendSmsViaTwilio(params: {
     return { ok: false, error: json.message ?? res.statusText };
   }
   return { ok: true, providerId: json.sid };
+}
+
+export async function sendSms(params: { to: string; body: string }): Promise<SmsResult> {
+  const provider = getSmsProvider();
+  if (provider === "android-gateway") return sendSmsViaAndroidGateway(params);
+  if (provider === "twilio") return sendSmsViaTwilio(params);
+  return { ok: false, error: "SMS not configured. Link a phone in Settings → SMS." };
 }

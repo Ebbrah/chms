@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { getMyOrgId, getMyRoles } from "@/lib/auth/session";
+import { getMyOrgId, getMyRoles, getSessionUser } from "@/lib/auth/session";
+import { notifyCampaignPledgeReceived } from "@/lib/sms/pledge-received";
 import { canFinance, hasRole } from "@/lib/auth/permissions";
 import { userHeadsPlanningCommittee } from "@/lib/auth/planning-committee";
 import {
@@ -83,6 +84,8 @@ export async function importCampaignPledges2027(inputs: CampaignPledgeImportRow[
 
   type MemberRow = {
     id: string;
+    user_id: string | null;
+    phone: string | null;
     offering_number: string | null;
     member_details: unknown;
   };
@@ -90,7 +93,7 @@ export async function importCampaignPledges2027(inputs: CampaignPledgeImportRow[
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from("members")
-      .select("id, offering_number, member_details")
+      .select("id, user_id, phone, offering_number, member_details")
       .eq("org_id", orgId)
       .not("offering_number", "is", null)
       .range(from, from + PAGE_SIZE - 1);
@@ -102,13 +105,14 @@ export async function importCampaignPledges2027(inputs: CampaignPledgeImportRow[
   type SeedRow = {
     id: string;
     offering_number: string | null;
+    phone: string | null;
     raw: unknown;
   };
   const seeds: SeedRow[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await supabase
       .from("member_seeds")
-      .select("id, offering_number, raw")
+      .select("id, offering_number, phone, raw")
       .eq("org_id", orgId)
       .range(from, from + PAGE_SIZE - 1);
     if (error) return { error: error.message } as const;
@@ -140,6 +144,13 @@ export async function importCampaignPledges2027(inputs: CampaignPledgeImportRow[
   let skippedEmpty = 0;
   let unmatched = 0;
   let invalid = 0;
+  const smsJobs: {
+    phone: string | null;
+    userId: string | null;
+    offeringNumber: string | null;
+    amounts: PledgeAmounts;
+  }[] = [];
+  const smsOfferingKeys = new Set<string>();
 
   for (const row of uniqueRows) {
     const key = offeringMatchKey(row.offering_number);
@@ -171,6 +182,15 @@ export async function importCampaignPledges2027(inputs: CampaignPledgeImportRow[
         .eq("org_id", orgId);
       if (error) return { error: error.message } as const;
       appliedMembers += 1;
+      if (key && !smsOfferingKeys.has(key)) {
+        smsOfferingKeys.add(key);
+        smsJobs.push({
+          phone: member.phone,
+          userId: member.user_id,
+          offeringNumber: member.offering_number,
+          amounts,
+        });
+      }
     }
 
     for (const seed of matchedSeeds) {
@@ -200,13 +220,39 @@ export async function importCampaignPledges2027(inputs: CampaignPledgeImportRow[
         .eq("org_id", orgId);
       if (error) return { error: error.message } as const;
       appliedSeeds += 1;
+      if (key && !smsOfferingKeys.has(key)) {
+        smsOfferingKeys.add(key);
+        smsJobs.push({
+          phone: seed.phone,
+          userId: null,
+          offeringNumber: seed.offering_number,
+          amounts,
+        });
+      }
     }
+  }
+
+  const sessionUser = await getSessionUser();
+  const IMPORT_SMS_SEND_NOW = 15;
+  for (let i = 0; i < smsJobs.length; i += 1) {
+    const job = smsJobs[i];
+    await notifyCampaignPledgeReceived({
+      supabase,
+      orgId,
+      phone: job.phone,
+      userId: job.userId,
+      offeringNumber: job.offeringNumber,
+      amounts: job.amounts,
+      createdBy: sessionUser?.id ?? null,
+      sendNow: i < IMPORT_SMS_SEND_NOW,
+    });
   }
 
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/members");
   revalidatePath("/dashboard/members/pledges-2027");
   revalidatePath("/dashboard/members/unregistered-seeds");
+  revalidatePath("/dashboard/settings/sms");
 
   return {
     ok: true as const,
@@ -218,5 +264,6 @@ export async function importCampaignPledges2027(inputs: CampaignPledgeImportRow[
     skippedEmpty,
     unmatched,
     invalid,
+    smsQueued: smsJobs.length,
   };
 }

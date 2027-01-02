@@ -15,9 +15,12 @@ import {
 } from "@/lib/members/ensure-parish-profile";
 import { loadLinkedMemberRow } from "@/lib/members/load-linked-member";
 import {
+  hasSubmittedPledgeYear,
   normalizePledgeAmount,
+  PLEDGE_CAMPAIGN_YEAR,
   withSubmittedCampaignPledge,
 } from "@/lib/members/annual-pledges";
+import { notifyCampaignPledgeReceived } from "@/lib/sms/pledge-received";
 
 function readText(formData: FormData, key: string) {
   return String(formData.get(key) || "").trim();
@@ -600,6 +603,25 @@ async function upsertMemberForUserInner(
   revalidatePath("/dashboard/my-profile/edit");
   revalidatePath("/dashboard/complete-registration");
   revalidatePath("/dashboard");
+
+  if (mode === "onboarding") {
+    const alreadyCampaign = hasSubmittedPledgeYear(oldDetails, PLEDGE_CAMPAIGN_YEAR);
+    const ahadi = normalizePledgeAmount(formData.get("pledge_1"));
+    const jengo = normalizePledgeAmount(formData.get("pledge_2"));
+    const dayosisi = normalizePledgeAmount(formData.get("pledge_3"));
+    if (!alreadyCampaign && ahadi.ok && jengo.ok && dayosisi.ok) {
+      await notifyCampaignPledgeReceived({
+        supabase,
+        orgId,
+        phone,
+        userId,
+        offeringNumber: offering_number,
+        amounts: { ahadi: ahadi.value, jengo: jengo.value, dayosisi: dayosisi.value },
+        createdBy: userId,
+      });
+    }
+  }
+
   return { ok: true };
 }
 
@@ -1093,6 +1115,18 @@ export async function savePaperMemberRegistration(formData: FormData) {
       memberDetails,
     });
     if ("error" in synced) return synced;
+
+    if (campaignTotal > 0 && !hasSubmittedPledgeYear(oldRaw, PLEDGE_CAMPAIGN_YEAR)) {
+      const sessionUser = await getSessionUser();
+      await notifyCampaignPledgeReceived({
+        supabase,
+        orgId,
+        phone,
+        offeringNumber,
+        amounts: { ahadi: ahadi.value, jengo: jengo.value, dayosisi: dayosisi.value },
+        createdBy: sessionUser?.id ?? null,
+      });
+    }
 
     revalidatePath("/dashboard/members/paper-entry");
     revalidatePath("/dashboard/members/paper-members");
