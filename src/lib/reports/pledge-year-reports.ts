@@ -31,9 +31,15 @@ export type CampaignPledgeRow = {
 
 const PAGE_SIZE = 1000;
 
-function amountNumber(value: string): number {
-  const n = Number(String(value).replace(/,/g, "").trim());
+function amountNumber(value: unknown): number {
+  const n = Number(String(value ?? "").replace(/,/g, "").trim());
   return Number.isFinite(n) ? n : 0;
+}
+
+function offeringKey(value: string): string {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  if (!digits) return String(value ?? "").trim().toLowerCase();
+  return digits.replace(/^0+/, "") || "0";
 }
 
 function yearBoundsIso(year: number) {
@@ -43,37 +49,56 @@ function yearBoundsIso(year: number) {
   };
 }
 
-async function loadMembers(
-  supabase: SupabaseClient,
-  orgId: string,
-): Promise<
-  {
-    id: string;
-    user_id: string | null;
-    phone: string | null;
-    offering_number: string | null;
-    member_details: unknown;
-  }[]
-> {
-  const members: {
-    id: string;
-    user_id: string | null;
-    phone: string | null;
-    offering_number: string | null;
-    member_details: unknown;
-  }[] = [];
+type MemberRow = {
+  id: string;
+  user_id: string | null;
+  offering_number: string | null;
+  member_details: unknown;
+};
+
+type SeedRow = {
+  id: string;
+  offering_number: string | null;
+  full_name: string | null;
+  pledge_ahadi: number | string | null;
+  pledge_jengo: number | string | null;
+  pledge_dayosisi: number | string | null;
+  raw: unknown;
+};
+
+async function loadPaged<T>(
+  fetchPage: (from: number, to: number) => Promise<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<T[]> {
+  const rows: T[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
-      .from("members")
-      .select("id, user_id, phone, offering_number, member_details")
-      .eq("org_id", orgId)
-      .order("created_at", { ascending: false })
-      .range(from, from + PAGE_SIZE - 1);
+    const { data, error } = await fetchPage(from, from + PAGE_SIZE - 1);
     if (error) throw new Error(error.message);
-    members.push(...(data ?? []));
+    rows.push(...(data ?? []));
     if (!data || data.length < PAGE_SIZE) break;
   }
-  return members;
+  return rows;
+}
+
+async function loadMembers(supabase: SupabaseClient): Promise<MemberRow[]> {
+  return loadPaged((from, to) =>
+    supabase
+      .from("members")
+      .select("id, user_id, offering_number, member_details")
+      .order("created_at", { ascending: false })
+      .range(from, to)
+      .then((res) => ({ data: (res.data ?? null) as MemberRow[] | null, error: res.error })),
+  );
+}
+
+async function loadSeeds(supabase: SupabaseClient): Promise<SeedRow[]> {
+  return loadPaged((from, to) =>
+    supabase
+      .from("member_seeds")
+      .select("id, offering_number, full_name, pledge_ahadi, pledge_jengo, pledge_dayosisi, raw")
+      .order("created_at", { ascending: false })
+      .range(from, to)
+      .then((res) => ({ data: (res.data ?? null) as SeedRow[] | null, error: res.error })),
+  );
 }
 
 async function loadNamesByUserId(supabase: SupabaseClient, userIds: string[]) {
@@ -89,39 +114,33 @@ async function loadNamesByUserId(supabase: SupabaseClient, userIds: string[]) {
   return nameByUserId;
 }
 
-async function loadPaidByMember(
-  supabase: SupabaseClient,
-  orgId: string,
-  year: number,
-) {
+async function loadPaidByMember(supabase: SupabaseClient, year: number) {
   const { start, end } = yearBoundsIso(year);
   const paid = new Map<string, { ahadi: number; jengo: number; dayosisi: number }>();
-  for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await supabase
+  const rows = await loadPaged((from, to) =>
+    supabase
       .from("offerings")
       .select("member_id, amount, offering_types(name)")
-      .eq("org_id", orgId)
       .gte("received_at", start)
       .lt("received_at", end)
       .order("received_at", { ascending: true })
-      .range(from, from + PAGE_SIZE - 1);
-    if (error) throw new Error(error.message);
-    for (const row of data ?? []) {
-      const memberId = String(row.member_id ?? "");
-      if (!memberId) continue;
-      const otRaw = row.offering_types as { name?: string } | { name?: string }[] | null;
-      const name = Array.isArray(otRaw) ? otRaw[0]?.name : otRaw?.name;
-      const bucket = classifyEnvelopePledge(name);
-      if (!bucket) continue;
-      const current = paid.get(memberId) ?? { ahadi: 0, jengo: 0, dayosisi: 0 };
-      const amt = Number(row.amount ?? 0);
-      if (!Number.isFinite(amt)) continue;
-      if (bucket === "ahadi") current.ahadi += amt;
-      else if (bucket === "building") current.jengo += amt;
-      else current.dayosisi += amt;
-      paid.set(memberId, current);
-    }
-    if (!data || data.length < PAGE_SIZE) break;
+      .range(from, to)
+      .then((res) => ({ data: res.data, error: res.error })),
+  );
+  for (const row of rows) {
+    const memberId = String(row.member_id ?? "");
+    if (!memberId) continue;
+    const otRaw = row.offering_types as { name?: string } | { name?: string }[] | null;
+    const name = Array.isArray(otRaw) ? otRaw[0]?.name : otRaw?.name;
+    const bucket = classifyEnvelopePledge(name);
+    if (!bucket) continue;
+    const current = paid.get(memberId) ?? { ahadi: 0, jengo: 0, dayosisi: 0 };
+    const amt = Number(row.amount ?? 0);
+    if (!Number.isFinite(amt)) continue;
+    if (bucket === "ahadi") current.ahadi += amt;
+    else if (bucket === "building") current.jengo += amt;
+    else current.dayosisi += amt;
+    paid.set(memberId, current);
   }
   return paid;
 }
@@ -130,31 +149,47 @@ function memberName(
   details: Record<string, unknown>,
   userId: string | null,
   names: Map<string, string>,
+  fallback = "",
 ) {
   const detailName = String(details.full_name ?? "").trim();
   const profileName = userId ? names.get(userId) ?? "" : "";
-  return detailName || profileName || "—";
+  return detailName || profileName || fallback || "—";
 }
 
-export async function loadHistoryPledgePaidRows(
-  supabase: SupabaseClient,
-  orgId: string,
-): Promise<PledgePaidRow[]> {
-  const members = await loadMembers(supabase, orgId);
+export async function loadHistoryPledgePaidRows(supabase: SupabaseClient): Promise<PledgePaidRow[]> {
+  const [members, seeds, paid] = await Promise.all([
+    loadMembers(supabase),
+    loadSeeds(supabase),
+    loadPaidByMember(supabase, PLEDGE_HISTORY_YEAR),
+  ]);
   const names = await loadNamesByUserId(
     supabase,
     members.map((m) => String(m.user_id ?? "")),
   );
-  const paid = await loadPaidByMember(supabase, orgId, PLEDGE_HISTORY_YEAR);
+  const seedByOffering = new Map<string, SeedRow>();
+  for (const seed of seeds) {
+    const key = offeringKey(String(seed.offering_number ?? ""));
+    if (key) seedByOffering.set(key, seed);
+  }
 
   const rows: PledgePaidRow[] = [];
+  const seenOffering = new Set<string>();
+
   for (const member of members) {
     const details = asMemberDetails(member.member_details);
     const pledged = readDisplayedHistoryPledges(details);
+    let pledgedAhadi = amountNumber(pledged.ahadi);
+    let pledgedJengo = amountNumber(pledged.jengo);
+    let pledgedDayosisi = amountNumber(pledged.dayosisi);
+    const offeringNumber = String(member.offering_number ?? "").trim();
+    const key = offeringKey(offeringNumber);
+    const seed = key ? seedByOffering.get(key) : undefined;
+    if (pledgedAhadi <= 0 && pledgedJengo <= 0 && pledgedDayosisi <= 0 && seed) {
+      pledgedAhadi = amountNumber(seed.pledge_ahadi);
+      pledgedJengo = amountNumber(seed.pledge_jengo);
+      pledgedDayosisi = amountNumber(seed.pledge_dayosisi);
+    }
     const given = paid.get(member.id) ?? { ahadi: 0, jengo: 0, dayosisi: 0 };
-    const pledgedAhadi = amountNumber(pledged.ahadi);
-    const pledgedJengo = amountNumber(pledged.jengo);
-    const pledgedDayosisi = amountNumber(pledged.dayosisi);
     if (
       pledgedAhadi <= 0 &&
       pledgedJengo <= 0 &&
@@ -165,10 +200,11 @@ export async function loadHistoryPledgePaidRows(
     ) {
       continue;
     }
+    if (key) seenOffering.add(key);
     rows.push({
       id: member.id,
-      name: memberName(details, member.user_id, names),
-      offeringNumber: String(member.offering_number ?? "").trim() || "—",
+      name: memberName(details, member.user_id, names, String(seed?.full_name ?? "")),
+      offeringNumber: offeringNumber || "—",
       pledgedAhadi,
       pledgedJengo,
       pledgedDayosisi,
@@ -177,33 +213,72 @@ export async function loadHistoryPledgePaidRows(
       paidDayosisi: given.dayosisi,
     });
   }
+
+  for (const seed of seeds) {
+    const key = offeringKey(String(seed.offering_number ?? ""));
+    if (!key || seenOffering.has(key)) continue;
+    const pledgedAhadi = amountNumber(seed.pledge_ahadi);
+    const pledgedJengo = amountNumber(seed.pledge_jengo);
+    const pledgedDayosisi = amountNumber(seed.pledge_dayosisi);
+    if (pledgedAhadi <= 0 && pledgedJengo <= 0 && pledgedDayosisi <= 0) continue;
+    rows.push({
+      id: `seed:${seed.id}`,
+      name: String(seed.full_name ?? "").trim() || "—",
+      offeringNumber: String(seed.offering_number ?? "").trim() || "—",
+      pledgedAhadi,
+      pledgedJengo,
+      pledgedDayosisi,
+      paidAhadi: 0,
+      paidJengo: 0,
+      paidDayosisi: 0,
+    });
+  }
+
   rows.sort((a, b) => a.offeringNumber.localeCompare(b.offeringNumber, undefined, { numeric: true }));
   return rows;
 }
 
-export async function loadCampaignPledgeRows(
-  supabase: SupabaseClient,
-  orgId: string,
-): Promise<CampaignPledgeRow[]> {
-  const members = await loadMembers(supabase, orgId);
+export async function loadCampaignPledgeRows(supabase: SupabaseClient): Promise<CampaignPledgeRow[]> {
+  const [members, seeds] = await Promise.all([loadMembers(supabase), loadSeeds(supabase)]);
   const names = await loadNamesByUserId(
     supabase,
     members.map((m) => String(m.user_id ?? "")),
   );
   const rows: CampaignPledgeRow[] = [];
+  const seenOffering = new Set<string>();
+
   for (const member of members) {
     const details = asMemberDetails(member.member_details);
     const submission = readCampaignPledgeSubmission(details);
     if (!submission) continue;
+    const offeringNumber = String(member.offering_number ?? "").trim();
+    const key = offeringKey(offeringNumber);
+    if (key) seenOffering.add(key);
     rows.push({
       id: member.id,
       name: memberName(details, member.user_id, names),
-      offeringNumber: String(member.offering_number ?? "").trim() || "—",
+      offeringNumber: offeringNumber || "—",
       ahadi: amountNumber(submission.amounts.ahadi),
       jengo: amountNumber(submission.amounts.jengo),
       dayosisi: amountNumber(submission.amounts.dayosisi),
     });
   }
+
+  for (const seed of seeds) {
+    const key = offeringKey(String(seed.offering_number ?? ""));
+    if (!key || seenOffering.has(key)) continue;
+    const submission = readCampaignPledgeSubmission(asMemberDetails(seed.raw));
+    if (!submission) continue;
+    rows.push({
+      id: `seed:${seed.id}`,
+      name: String(seed.full_name ?? "").trim() || "—",
+      offeringNumber: String(seed.offering_number ?? "").trim() || "—",
+      ahadi: amountNumber(submission.amounts.ahadi),
+      jengo: amountNumber(submission.amounts.jengo),
+      dayosisi: amountNumber(submission.amounts.dayosisi),
+    });
+  }
+
   rows.sort((a, b) => a.offeringNumber.localeCompare(b.offeringNumber, undefined, { numeric: true }));
   return rows;
 }

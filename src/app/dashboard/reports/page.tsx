@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/server";
-import { getMyOrgId, getMyRoles } from "@/lib/auth/session";
+import { getMyRoles } from "@/lib/auth/session";
 import { canFinance, canViewCampaignPledgesNav, canViewJumuiyaReports, hasRole } from "@/lib/auth/permissions";
 import { userHeadsPlanningCommittee } from "@/lib/auth/planning-committee";
 import {
@@ -30,17 +30,14 @@ export default async function ReportsPage() {
   let pledgeError: string | null = null;
 
   if (canPledgeReports) {
-    const orgId = await getMyOrgId();
-    if (orgId) {
-      try {
-        const supabase = await createClient();
-        [historyRows, campaignRows] = await Promise.all([
-          loadHistoryPledgePaidRows(supabase, orgId),
-          loadCampaignPledgeRows(supabase, orgId),
-        ]);
-      } catch (e) {
-        pledgeError = e instanceof Error ? e.message : "Could not load pledge reports.";
-      }
+    try {
+      const supabase = await createClient();
+      [historyRows, campaignRows] = await Promise.all([
+        loadHistoryPledgePaidRows(supabase),
+        loadCampaignPledgeRows(supabase),
+      ]);
+    } catch (e) {
+      pledgeError = e instanceof Error ? e.message : "Could not load pledge reports.";
     }
   }
 
